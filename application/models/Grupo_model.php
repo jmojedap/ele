@@ -1174,5 +1174,92 @@ class Grupo_model extends CI_Model{
 
         return $pa_asignadas;
     }
+
+// ASINGNACIÓN MASIVA DE POSTS PANEL LECTOR A GRUPOS
+//-----------------------------------------------------------------------------
+
+    /**
+     * Devuelve un query con los post panel lector (tipo 128) asignados a un grupo
+     * 2026-09-23
+     */
+    function contenidos_post($str_grupos, $tipo_id = 128)
+    {
+        $this->db->select('grupo_post.id AS meta_id, post.id AS post_id, post.nombre_post');
+        $this->db->where("grupo_id IN ($str_grupos)");
+        $this->db->where('post.tipo_id', $tipo_id); // Post panel lector
+        $this->db->where('dato_id', 4101); // Asignación de post panel lector a grupo
+        $this->db->join('post', 'post.id = grupo_post.relacionado_1');
+        $contenidos_post = $this->db->get('grupo_meta AS grupo_post');
+
+        return $contenidos_post;
+    }
+
+    /**
+     * Asigna masivamente artículos a temas, tabla post, tipo_id = 126
+     * 2026-09-23
+     */
+    function asignar_panel_lector_masivo($arr_sheet)
+    {
+        $data = ['qty_imported' => 0, 'results' => []];
+        
+        foreach ( $arr_sheet as $key => $row_data )
+        {
+            $data_import = $this->asignar_panel_lector($row_data);
+            $data['qty_imported'] += $data_import['status'];
+            $data['results'][$key + 2] = $data_import;
+        }
+        
+        return $data;
+    }
+
+    /**
+     * Asigna un post panel lector (tipo 128) a un grupo
+     * 2026-09-23
+     */
+    function asignar_panel_lector($row_data)
+    {
+        //Validar
+            $error_text = '';
+            if ( strlen($row_data[0]) == 0 ) { $error_text .= "La columna A (Grupo) está vacía. "; }
+            if ( strlen($row_data[1]) == 0 ) { $error_text .= "La columna B (ID Post) está vacía. "; }
+
+        //El grupo existe
+            $grupo = $this->Db_model->row('grupo', "id = '{$row_data[0]}'");
+            if ( is_null($grupo) ) { 
+                $error_text .= "El grupo no existe: " . $row_data[0] . '. ';
+            }
+
+        //El Post panel lector (tipo 128) existe
+            $post = $this->Db_model->row('post', "id = '{$row_data[1]}' AND tipo_id = 128");
+            if ( is_null($post) ) { 
+                $error_text .= "El post de panel lector no existe: " . $row_data[1] . '. ';
+            }
+
+        //Si no hay error
+            if ( $error_text == '' )
+            {
+                $text = 'OK. Por cargar';
+                
+                //Con formar arr_row
+                $arr_row['grupo_id'] = $grupo->id;
+                $arr_row['dato_id'] = 4101; //Asignación de post panel lector a grupo
+                $arr_row['relacionado_1'] = $post->id;
+                $arr_row['editor_id'] = $this->session->userdata('user_id');
+                $arr_row['editado'] = date('Y-m-d H:i:s');
+                $arr_row['creador_id'] = $this->session->userdata('user_id');
+                $arr_row['creado'] = date('Y-m-d H:i:s');
+
+                $condition = "grupo_id = {$arr_row['grupo_id']} AND dato_id = {$arr_row['dato_id']} AND relacionado_1 = {$arr_row['relacionado_1']}";
+
+                $imported_id = $this->Db_model->save('grupo_meta', $condition, $arr_row);
+                $text = 'OK. Panel lector asignado: ' . $imported_id;
+
+                $data = array('status' => 1, 'text' => $text, 'imported_id' => $imported_id);
+            } else {
+                $data = array('status' => 0, 'text' => $error_text, 'imported_id' => 0);
+            }
+
+        return $data;
+    }
     
 }

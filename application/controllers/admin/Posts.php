@@ -92,7 +92,6 @@ class Posts extends CI_Controller{
     function open($post_id, $meta_id = 0)
     {
         $row = $this->Db_model->row_id('post', $post_id);
-        //$row_meta = $this->Db_model->row_id('users_meta', $meta_id); //Registro de asignación
         $destination = "admin/posts/read/{$post_id}";
 
         if ( $row->tipo_id == 125 ) $destination = "temas/lectura_dinamica/{$row->id}/";
@@ -117,6 +116,7 @@ class Posts extends CI_Controller{
 
     /**
      * Información general del post
+     * 2026-08-15
      */
     function info($post_id)
     {        

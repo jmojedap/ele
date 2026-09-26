@@ -598,132 +598,23 @@ class Grupos extends CI_Controller{
     
     
 
-//PROMOVER UN GRUPO A OTRO NIVEL
+// GESTIÓN DE ASIGNACIÓN DE POSTS A GRUPOS
 //---------------------------------------------------------------------------------------------------
-    
-    /**
-     * Formulario para promover un grupo a otro nivel
-     * 
-     * @param type $grupo_id
-     */
-    function z_romover($grupo_id, $tipo_promocion = 1)
+
+    function contenidos_post($grupo_id)
     {
         //Cargando datos básicos (_basico)
             $data = $this->Grupo_model->basico($grupo_id);
             
         //Cargando array $data
+            $data['subseccion'] = 'contenidos_post';
             $data['grupo_id'] = $grupo_id;
-            $data['tipo_promocion'] = $tipo_promocion;
-            $data['estudiantes'] = $this->Grupo_model->estudiantes($grupo_id);
-            $data['destino_form'] = "grupos/promover_v/{$grupo_id}/{$tipo_promocion}";
+            $data['estudiantes'] = $this->Grupo_model->contenidos_post($grupo_id);
         
         //Solicitar vista
-            $data['head_subtitle'] = 'Promover grupo';
-            $data['view_a'] = 'grupos/promover_v';
+            $data['head_subtitle'] = 'Contenidos Post del Grupo';
+            $data['view_a'] = 'grupos/contenidos_post/contenidos_post_v';
             $this->App_model->view(TPL_ADMIN_NEW, $data);
-    }
-    
-    /**
-     * Promover validar, validación del formulario de validación de la promoción
-     * de grupos
-     * 
-     * @param type $grupo_id
-     */
-    function z_promover_v($grupo_id, $tipo_promocion)
-    {
-        
-        $this->load->library('form_validation');
-        
-        //La validación depende del tipo de promoción
-        if ( $tipo_promocion == 1 ) {
-            //Grupo nuevo
-
-            //Reglas
-            $this->form_validation->set_rules('grupo', 'Grupo', 'required|alpha_numeric');
-            $this->form_validation->set_rules('nivel', 'Nivel', 'less_than[12]');   //El nuevo nivel debe ser menor o igual a 11, máximo grado de la secundaria
-
-            //Mensajes de validación
-                $this->form_validation->set_message('required', "'%s' es obligatorio");
-                $this->form_validation->set_message('alpha_numeric', "'%s' debe ser un número o una letra");
-                $this->form_validation->set_message('less_than', "'%s' no aceptado");
-
-        } elseif ( $tipo_promocion == 2 ){
-            //Grupo Existente
-
-            $this->form_validation->set_rules('grupo_existente_id', 'Grupo existente', 'required');
-
-            //Mensajes de validación
-                $this->form_validation->set_message('required', "'%s' es obligatorio");
-        }
-        
-        //Comprobar validación
-            if ( $this->form_validation->run() == FALSE ){
-                //No se cumple la validación, se regresa al formulario
-                $this->promover($grupo_id);
-                //echo 'Error de validación';
-            } else {
-                //Se cumple la validación, se ejecuta
-                $this->promover_e($grupo_id, $tipo_promocion);
-            }   
-    }
-    
-    /**
-     * Después de validados ejecuta el proceso de promoción de los estudiantes de un grupo
-     * 
-     * Promover Ejecutar (e) implica crear un nuevo grupo con un nivel superior, 
-     * asignar los estudiantes a ese grupo en la tabla usuario_grupo y cambiar
-     * el campo usuario.grupo_id (grupo actual de un usuario)
-     * 
-     * @param type $grupo_id
-     */
-    function z_promover_e($grupo_id, $tipo_promocion)
-    {
-        //Grupo destino
-        
-            if ( $tipo_promocion == 1 ){
-                //Grupo nuevo
-                $registro = array(
-                    'nivel' => $this->input->post('nivel'),
-                    'grupo' => $this->input->post('grupo'),
-                    'institucion_id' => $this->input->post('institucion_id'),
-                    'anio_generacion' => $this->input->post('anio_generacion'),
-                    'anterior_grupo_id' => $this->input->post('anterior_grupo_id'),
-                );
-                
-                $grupo_destino_id = $this->Grupo_model->crear_grupo($registro);    
-            } elseif ( $tipo_promocion == 2 ) {
-                //Grupo existente
-                echo 'Existente: ' . $grupo_destino_id;
-                $grupo_destino_id = $this->input->post('grupo_existente_id');
-            }
-        
-            
-        //Se carga la lista de estudiantes que pertenecen al grupo original
-            $estudiantes = $this->Grupo_model->estudiantes($grupo_id);
-            
-            
-            
-            $registro_ug['grupo_id'] = $grupo_destino_id; //Array del registro nuevo para la tabla usuario_grupo (ug)
-
-            foreach ($estudiantes->result() as $row_estudiante){
-                
-                //Verificar si la casilla correspondiente a cada estudiante fue marcada
-                if ( $this->input->post($row_estudiante->id) ){
-                    
-                    //Crear registros en la tabla usuario_grupo (ug)
-                        $registro_ug['usuario_id'] = $row_estudiante->id;
-                        $this->Grupo_model->insertar_ug($registro_ug);
-                    
-                    //Modificar el campo usuario.grupo_id, nuevo grupo actual
-                        $registro_u = array('grupo_id' => $grupo_destino_id); //registro usuario
-                        $this->db->where('id', $row_estudiante->id);
-                        $this->db->update('usuario', $registro_u);
-                }
-            }
-            
-        //Mostrar vista
-            redirect("grupos/estudiantes/{$grupo_destino_id}");
-            
     }
     
 //---------------------------------------------------------------------------------------------------
@@ -1776,6 +1667,68 @@ class Grupos extends CI_Controller{
             $data['view_a'] = 'grupos/resultado_cargue_v';
             $data['head_title'] .= ' - Cargue de usuarios';
             $this->App_model->view(TPL_ADMIN_NEW, $data);
+    }
+
+// ASINGAR POSTS TIPO PANEL LECTOR
+//-----------------------------------------------------------------------------
+
+    /**
+     * Mostrar formulario de importación de la asignación de posts tipo panel lector a los grupos.
+     * 2026-09-23
+     */
+    function importar_asignacion_panel_lector()
+    {
+        //Configuración
+            $data['help_note'] = 'Se asignarán posts tipo panel lector a los grupos
+            y se le asignarán las imágenes precargadas.';
+            $data['help_tips'] = array(
+                'Las columnas A, B no pueden estar vacías.',
+            );
+            $data['template_file_name'] = 'f39_asignacion_panel_lector_grupos.xlsx';
+            $data['url_file'] = base_url("assets/formatos_cargue/{$data['template_file_name']}");
+            $data['sheet_name'] = 'grupos_posts';
+            $data['destination_form'] = 'grupos/importar_asignacion_panel_lector_e';
+
+        //Vista
+            $data['head_title'] = 'Grupos';
+            $data['head_subtitle'] = 'Asignar panel lector a grupos';
+            $data['view_a'] = 'common/import_v';
+            $data['nav_2'] = 'grupos/explore/menu_v';
+            $data['nav_3'] = 'grupos/importar_menu_v';
+            
+        $this->load->view(TPL_ADMIN_NEW, $data);
+    }
+
+    /**
+     * Ejecuta el proceso de asignación de posts tipo panel lector a los grupos según el archivo de excel cargado.
+     * 2026-09-23
+     */
+    function importar_asignacion_panel_lector_e()
+    {
+        //Proceso
+        $this->load->library('excel_new');
+        $imported_data = $this->excel_new->arr_sheet_default($this->input->post('sheet_name'));
+        
+        if ( $imported_data['status'] == 1 )
+        {
+            $data = $this->Grupo_model->asignar_panel_lector_masivo($imported_data['arr_sheet']);
+        }
+
+        //Cargue de variables
+            $data['status'] = $imported_data['status'];
+            $data['message'] = $imported_data['message'];
+            $data['arr_sheet'] = $imported_data['arr_sheet'];
+            $data['sheet_name'] = $this->input->post('sheet_name');
+            $data['back_destination'] = "grupos/importar_asignacion_panel_lector/";
+        
+        //Cargar vista
+            $data['head_title'] = 'Grupos';
+            $data['head_subtitle'] = 'Resultado asignar panel lector a grupos';
+            $data['view_a'] = 'common/import_result_v';
+            $data['nav_2'] = 'grupos/explore/menu_v';
+            $data['nav_3'] = 'grupos/importar_menu_v';
+
+        $this->App_model->view(TPL_ADMIN_NEW, $data);
     }
     
 // PROCESOS MASIVOS

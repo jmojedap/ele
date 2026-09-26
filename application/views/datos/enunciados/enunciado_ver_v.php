@@ -10,7 +10,7 @@
             <?= $row->nombre_post ?>
         </div>
         <div class="card-body">
-            <?= $row->contenido ?>
+            <?= $contenido ?>
         </div>
     </div>
     <?php if ( strlen($row->texto_2) > 0 ) { ?>

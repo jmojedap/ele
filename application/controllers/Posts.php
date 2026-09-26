@@ -130,6 +130,14 @@ class Posts extends CI_Controller{
     /**
      * Abrir o redireccionar a la vista pública de un post
      */
+    function abrir($post_id)
+    {
+        $post = $this->Db_model->row_id('post', (int) $post_id);
+        if ( is_null($post) || $post->tipo_id != 128 ) show_404();
+
+        redirect("enfoque_lector/panel_plan_lector/{$post->id}");
+    }
+
     function open($post_id)
     {
         $row = $this->Db_model->row_id('post', $post_id);

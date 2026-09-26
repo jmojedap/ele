@@ -1350,7 +1350,7 @@ public $url_controller = URL_ADMIN . 'temas/';
         $this->App_model->view($data['view_a'], $data);
     }
 
-    // DESASIGNAR PÁGINAS DE TEMAS
+// DESASIGNAR PÁGINAS DE TEMAS
 //-----------------------------------------------------------------------------
 
     /**

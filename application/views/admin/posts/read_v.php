@@ -7,7 +7,7 @@
             <p class="lead">
                 <?= $row->resumen ?>
             </p>
-            <?= $row->contenido ?>
+            <?= $contenido ?>
         </div>
     </div>
 </div>

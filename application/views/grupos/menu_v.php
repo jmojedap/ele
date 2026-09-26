@@ -89,6 +89,14 @@
         anchor: true
     };
 
+    sections.contenidos_post = {
+        icon: '',
+        text: 'Posts',
+        class: '<?php echo $cl_nav_2['grupos_contenidos_post'] ?>',
+        cf: 'grupos/contenidos_post/' + element_id,
+        anchor: true
+    };
+
     sections.editar = {
         icon: 'fa fa-pencil-alt',
         text: 'Editar',
@@ -98,10 +106,10 @@
     };
     
     //Secciones para cada rol
-    sections_rol.dvlp = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'editar'];
-    sections_rol.admn = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'editar'];
-    sections_rol.edtr = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores'];
-    sections_rol.ains = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores'];
+    sections_rol.dvlp = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'contenidos_post', 'editar'];
+    sections_rol.admn = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'contenidos_post', 'editar'];
+    sections_rol.edtr = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'contenidos_post'];
+    sections_rol.ains = ['institucion', 'estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores', 'contenidos_post'];
     sections_rol.dirc = ['estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores'];
     sections_rol.prof = ['estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios'];
     sections_rol.comr = ['estudiantes', 'anotaciones', 'quices', 'actividad_links', 'cuestionarios_flipbooks', 'cuestionarios', 'profesores'];

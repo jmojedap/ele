@@ -601,7 +601,9 @@ class Flipbooks extends CI_Controller{
     
 // PROGRAMACIÓN DE TEMAS POR FECHA
 //-----------------------------------------------------------------------------
-    
+    /**
+     * 
+     */
     function programar_temas($flipbook_id)
     {
         //Cargando datos básicos (_basico)
@@ -739,7 +741,7 @@ class Flipbooks extends CI_Controller{
     /**
      * Vista HTML
      * Inicio para usuarios estudiantes y profesores.
-     * 2022-09-08
+     * 2026-09-25
      */
     function inicio()
     {
@@ -754,12 +756,18 @@ class Flipbooks extends CI_Controller{
 
         $this->load->model('Usuario_model');
         $data['gruposUsuario'] = $this->Usuario_model->grupos_usuario($this->session->userdata('user_id'));
+        
+        // Contenidos del grupo, Panel lector
+        $this->load->model('Grupo_model');
+        $arr_grupos = $data['arr_grupos'] ?? [];
+        $str_grupos = count($arr_grupos) > 0 ? implode(',', array_map('intval', $arr_grupos)) : '0';
+        $data['contenidos_panel_lector'] = $this->Grupo_model->contenidos_post($str_grupos, 128);
 
         $data['head_title'] = 'Plataforma En Línea';
-        $data['view_a'] = 'flipbooks/inicio_v';
+        $data['view_a'] = 'flipbooks/inicio/inicio_v';
 
         if ( $this->session->userdata('srol') == 'institucional') {
-            $data['view_a'] = 'flipbooks/inicio_prf_v';
+            $data['view_a'] = 'flipbooks/inicio_profesor/inicio_profesor_v';
         }
 
         $this->load->view(TPL_ADMIN_NEW, $data);

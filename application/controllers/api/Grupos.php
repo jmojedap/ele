@@ -67,4 +67,45 @@ class Grupos extends CI_Controller{
         ->set_content_type('application/json')
         ->set_output(json_encode($data));
     }
+
+// FUNCIONES CRUD TABLA grupo_meta
+//-----------------------------------------------------------------------------
+
+    /**
+     * AJAX JSON
+     * Insertar registro meta para un grupo
+     * 2026-09-24
+     */
+    function insert_meta()
+    {
+        $arr_row = $this->input->post();
+        $arr_row['editor_id'] = $this->session->userdata('user_id');
+        $arr_row['editado'] = date('Y-m-d H:i:s');
+        $arr_row['creador_id'] = $this->session->userdata('user_id');
+        $arr_row['creado'] = date('Y-m-d H:i:s');
+        $condition = $this->Db_model->condition($arr_row, ['grupo_id', 'dato_id', 'relacionado_1']);
+        $data = $this->Db_model->save('grupo_meta', $condition, $arr_row);
+
+        $this->output
+        ->set_content_type('application/json')
+        ->set_output(json_encode($data));
+    }
+
+    /**
+     * AJAX JSON
+     * Eliminar registro meta para un grupo
+     * 2026-09-24
+     */
+    function delete_meta($grupo_id, $meta_id)
+    {
+        $condition = "grupo_id = {$grupo_id} AND id = {$meta_id}";
+        $this->db->where($condition)->delete('grupo_meta');
+
+        $data['affected_rows'] = $this->db->affected_rows();
+
+        $this->output
+        ->set_content_type('application/json')
+        ->set_output(json_encode($data));
+    }
+
 }

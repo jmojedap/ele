@@ -263,7 +263,7 @@ class App_model extends CI_Model {
      */
     function posts_special_types()
     {
-        $special_types = [60,125,126,127,128];
+        $special_types = [60,125,126,127,128,4401];
         return $special_types;
     }
 
