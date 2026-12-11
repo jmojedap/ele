@@ -119,4 +119,5 @@ public $url_controller = URL_APP . 'enfoque_lector/';
         $data['view_a'] = 'plan_lector/panel/panel_v';
         $this->App_model->view('templates/easypml/full', $data);
     }
+
 }

@@ -14,6 +14,37 @@ class App_model extends CI_Model {
 
 //SISTEMA
 //---------------------------------------------------------------------------------------------------------
+
+    /**
+     * Refresca puntos_actuales con el total activo del usuario de la sesión actual.
+     * Conserva el valor anterior si no hay sesión válida o falla la consulta.
+     * Implementación: 2026-12-07.
+     * No acepta un usuario externo como parámetro; es reutilizable por cualquier recurso.
+     * @return array puntos_actuales y puntos_actualizados (indica si el total es reciente).
+     */
+    public function actualizar_puntos_sesion()
+    {
+        $anterior = $this->session->userdata('puntos_actuales');
+        $sin_actualizar = array('puntos_actuales' => $anterior, 'puntos_actualizados' => FALSE);
+        $usuario_id = filter_var($this->session->userdata('user_id'), FILTER_VALIDATE_INT,
+            array('options' => array('min_range' => 1)));
+        if (!$this->session->userdata('logged') || $usuario_id === FALSE) return $sin_actualizar;
+
+        $db_debug = $this->db->db_debug;
+        try {
+            $this->db->db_debug = FALSE;
+            $this->load->model('Usuario_punto_model');
+            $total = $this->Usuario_punto_model->total_puntos($usuario_id, TRUE);
+            $this->session->set_userdata('puntos_actuales', $total);
+            return array('puntos_actuales' => $total, 'puntos_actualizados' => TRUE);
+        } catch (Throwable $e) {
+            log_message('error', 'App_model/actualizar_puntos_sesion: ' . $e->getMessage());
+            return $sin_actualizar;
+        } finally {
+            $this->db->db_debug = $db_debug;
+        }
+    }
+
         
     /**
      * Carga la view solicitada, si por get se solicita una view específica

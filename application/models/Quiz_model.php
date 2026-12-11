@@ -16,8 +16,8 @@ class Quiz_Model extends CI_Model{
         $basico['row'] = $row_quiz;
         $basico['row_tema'] = $this->Pcrn->registro_id('tema', $row_quiz->tema_id);
         $basico['head_title'] = $row_quiz->nombre_quiz;
-        $basico['view_description'] = 'quices/quiz_v';
-        $basico['nav_2'] = 'quices/menu_v';
+        $basico['view_description'] = 'admin/quices/quiz_v';
+        $basico['nav_2'] = 'admin/quices/menu_v';
         $basico['carpeta_imagenes'] = RUTA_UPLOADS . 'quices/';
         
         return $basico;
@@ -36,8 +36,8 @@ class Quiz_Model extends CI_Model{
         
         //Elemento de exploración
             $data['controller'] = 'quices';                      //Nombre del controlador
-            $data['cf'] = 'quices/explorar/';                     //Nombre del controlador
-            $data['views_folder'] = 'quices/explore/';           //Carpeta donde están las vistas de exploración
+            $data['cf'] = 'admin/quices/explorar/';              //Ruta de exploración
+            $data['views_folder'] = 'admin/quices/explore/';     //Carpeta donde están las vistas de exploración
             
         //Vistas
             $data['head_title'] = 'Evidencias';
@@ -605,6 +605,164 @@ class Quiz_Model extends CI_Model{
         return $ua_id;
     }
     
+    /**
+     * Evalúa el tipo 1 con las claves de quiz_elemento, sin escribir resultados.
+     * La API comprueba previamente que el quiz existe y es de tipo 1.
+     * Exige una opción entera válida por pregunta; acepta cero y cualquier orden de envío.
+     * El quiz es correcto únicamente si coinciden todas las claves de sus elementos.
+     * Implementación: 2026-12-07.
+     * @param int $quiz_id ID del quiz consultado por el controlador.
+     * @param array $respuestas Lista de registros con elemento_id y valor enteros.
+     * Actualización: 2026-12-08. Calcula puntos por acierto sin registrarlos.
+     * @return array resultado (0/1), total, correctas, incorrectas, puntos_calculados y puntos_posibles.
+     * @throws InvalidArgumentException Respuestas incompletas o no válidas.
+     * @throws UnexpectedValueException Configuración del quiz no válida.
+     */
+    function validar_tipo_1($quiz_id, $respuestas)
+    {
+        $preguntas = $this->preguntas_tipo_1($quiz_id);
+
+        if (!is_array($respuestas) || count($respuestas) !== count($preguntas)
+            || array_keys($respuestas) !== range(0, count($respuestas) - 1)) {
+            throw new InvalidArgumentException('Envía una respuesta para cada pregunta.');
+        }
+
+        $vistos = array();
+        $correctas = 0;
+        foreach ($respuestas as $respuesta) {
+            if (!is_array($respuesta) || !isset($respuesta['elemento_id'], $respuesta['valor'])
+                || !is_int($respuesta['elemento_id']) || !is_int($respuesta['valor'])) {
+                throw new InvalidArgumentException('Cada respuesta debe incluir elemento_id y valor como números enteros.');
+            }
+            $id = $respuesta['elemento_id'];
+            if (!isset($preguntas[$id]) || isset($vistos[$id])) {
+                throw new InvalidArgumentException('Hay preguntas repetidas o que no pertenecen a esta evidencia.');
+            }
+            if (!array_key_exists($respuesta['valor'], $preguntas[$id]['opciones'])) {
+                throw new InvalidArgumentException('Una de las opciones seleccionadas no es válida.');
+            }
+            $vistos[$id] = TRUE;
+            if ($respuesta['valor'] === $preguntas[$id]['clave']) $correctas++;
+        }
+
+        $total = count($preguntas);
+        // Calcular con los aciertos finales validados, sin escribir puntos ni leerlos de POST.
+        $puntos_por_acierto = $this->puntos_por_respuesta_correcta(1);
+        if (!is_int($puntos_por_acierto) || $puntos_por_acierto < 0
+            || $puntos_por_acierto > intdiv(4294967295, $total)) {
+            throw new UnexpectedValueException('La configuración de puntos por respuesta no es válida.');
+        }
+        return array('resultado' => (int) ($correctas === $total), 'total' => $total,
+            'correctas' => $correctas, 'incorrectas' => $total - $correctas,
+            'puntos_calculados' => $correctas * $puntos_por_acierto,
+            'puntos_posibles' => $total * $puntos_por_acierto);
+    }
+
+    /**
+     * Lee preguntas y claves del servidor para ambas comprobaciones del tipo 1.
+     * Implementación: 2026-12-08. No escribe ni expone claves al cliente.
+     */
+    private function preguntas_tipo_1($quiz_id)
+    {
+        $elementos = $this->elementos($quiz_id)->result();
+        if (count($elementos) === 0) {
+            throw new UnexpectedValueException('La evidencia no tiene preguntas para resolver.');
+        }
+
+        // Primero revisar la configuración; no convertir claves vacías a cero.
+        $preguntas = array();
+        foreach ($elementos as $elemento) {
+            $opciones = json_decode($elemento->detalle, TRUE);
+            $clave = filter_var($elemento->clave, FILTER_VALIDATE_INT, array('options' => array('min_range' => 0)));
+            if (!is_array($opciones) || !$opciones || $clave === FALSE || !array_key_exists($clave, $opciones)) {
+                throw new UnexpectedValueException('La evidencia tiene preguntas u opciones mal configuradas.');
+            }
+            foreach ($opciones as $indice => $texto) {
+                if (!ctype_digit((string) $indice) || !(is_string($texto) || is_numeric($texto))) {
+                    throw new UnexpectedValueException('La evidencia tiene preguntas u opciones mal configuradas.');
+                }
+            }
+            $preguntas[(int) $elemento->id] = array('clave' => $clave, 'opciones' => $opciones);
+        }
+        return $preguntas;
+    }
+
+    /**
+     * Paso intermedio: comprueba una opción sin guardar intentos, resultados o puntos.
+     * La API verifica previamente la sesión y el tipo del quiz.
+     * Implementación: 2026-12-08.
+     * @param int $quiz_id ID del quiz consultado por el controlador.
+     * @param array $respuesta Registro con elemento_id y valor enteros.
+     * @return array elemento_id y correcta, sin revelar la clave.
+     * @throws InvalidArgumentException Respuesta inválida o ajena al quiz.
+     * @throws UnexpectedValueException Quiz mal configurado.
+     */
+    function comprobar_tipo_1($quiz_id, $respuesta)
+    {
+        $preguntas = $this->preguntas_tipo_1($quiz_id);
+        if (!is_array($respuesta) || !isset($respuesta['elemento_id'], $respuesta['valor'])
+            || !is_int($respuesta['elemento_id']) || !is_int($respuesta['valor'])
+            || !isset($preguntas[$respuesta['elemento_id']])) {
+            throw new InvalidArgumentException('La respuesta no corresponde a una pregunta válida.');
+        }
+        $pregunta = $preguntas[$respuesta['elemento_id']];
+        if (!array_key_exists($respuesta['valor'], $pregunta['opciones'])) {
+            throw new InvalidArgumentException('La opción seleccionada no es válida.');
+        }
+        return array('elemento_id' => $respuesta['elemento_id'], 'correcta' => $respuesta['valor'] === $pregunta['clave']);
+    }
+
+    /**
+     * Puntos por respuesta correcta, parametrizables por tipo; cero los deshabilita.
+     * La validación calcula el importe; la API gestiona su registro posterior.
+     * Implementación: 2026-12-08.
+     */
+    function puntos_por_respuesta_correcta($tipo_quiz_id)
+    {
+        $puntos = array(1 => 1);
+        return $puntos[(int) $tipo_quiz_id] ?? 0;
+    }
+
+    /**
+     * Recompensa fija anterior, conservada por compatibilidad; el tipo 1 usa puntos por respuesta.
+     * Los cambios aplican a nuevas recompensas, sin modificar las ya registradas.
+     * Los tipos sin configuración también devuelven cero.
+     * Implementación: 2026-12-07.
+     * @param int|string $tipo_quiz_id Tipo del quiz consultado en el servidor.
+     * @return int Cantidad de puntos: inicialmente 10 para el tipo 1.
+     */
+    function puntos_por_tipo($tipo_quiz_id)
+    {
+        $puntos = array(
+            1 => 10,
+        );
+        return $puntos[(int) $tipo_quiz_id] ?? 0;
+    }
+
+    /**
+     * Crea o actualiza usuario_asignacion con valores calculados por el servidor.
+     * No lee usuario ni resultado desde POST; el controlador gestiona evento y recompensa.
+     * Implementación: 2026-12-07.
+     * @param int $quiz_id ID del quiz ya validado.
+     * @param int $usuario_id Usuario obtenido de la sesión.
+     * @param int $resultado Resultado de la evaluación: 0 o 1.
+     * @return int|string ID de la asignación guardada; cero si no se pudo crear.
+     * @throws InvalidArgumentException IDs no positivos o resultado fuera de 0 y 1.
+     */
+    function guardar_resultado_validado($quiz_id, $usuario_id, $resultado)
+    {
+        $quiz_id = (int) $quiz_id;
+        $usuario_id = (int) $usuario_id;
+        if ($quiz_id <= 0 || $usuario_id <= 0 || !in_array($resultado, array(0, 1), TRUE)) {
+            throw new InvalidArgumentException('Resultado validado no válido.');
+        }
+        $aRow = array('usuario_id' => $usuario_id, 'referente_id' => $quiz_id,
+            'estado_int' => $resultado, 'tipo_asignacion_id' => 3,
+            'editado' => date('Y-m-d H:i:s'), 'editado_usuario_id' => $usuario_id);
+        $condicion = "usuario_id = {$usuario_id} AND referente_id = {$quiz_id} AND tipo_asignacion_id = 3";
+        return $this->Db_model->save('usuario_asignacion', $condicion, $aRow);
+    }
+
     /**
      * El tipo detalle 'Quiz' corresponde al tipo_asignacion_id = 3,
      * tabla: item.categoria_id = 16

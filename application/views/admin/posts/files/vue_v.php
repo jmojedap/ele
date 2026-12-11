@@ -1,4 +1,31 @@
 <script>
+const files_ext_class = {
+    '.mp4': 'file-video',
+    '.avi': 'file-video',
+    '.mov': 'file-video',
+    '.jpg': 'file-image',
+    '.jpeg': 'file-image',
+    '.png': 'file-image',
+    '.gif': 'file-image',
+    '.pdf': 'file-pdf',
+    '.zip': 'file-archive',
+    '.json': 'file-code'
+};
+
+const files_type_icon = {
+    '.mp4': 'fas fa-file-video',
+    '.avi': 'fas fa-file-video',
+    '.mov': 'fas fa-file-video',
+    '.jpg': 'fas fa-file-image',
+    '.jpeg': 'fas fa-file-image',
+    '.png': 'fas fa-file-image',
+    '.gif': 'fas fa-file-image',
+    '.pdf': 'fas fa-file-pdf',
+    '.zip': 'fas fa-file-archive',
+    '.json': 'fas fa-file-code'
+};
+
+
 var postFiles = new Vue({
     el: '#postFiles',
     created: function(){
@@ -12,6 +39,16 @@ var postFiles = new Vue({
         currentFile: {}
     },
     methods: {
+        fileExtension: function(file){
+            var ext = String(file.ext || '').toLowerCase();
+            return ext && ext.charAt(0) !== '.' ? '.' + ext : ext;
+        },
+        fileTypeClass: function(file){
+            return files_ext_class[this.fileExtension(file)] || '';
+        },
+        fileTypeIcon: function(file){
+            return files_type_icon[this.fileExtension(file)] || 'fas fa-file-alt';
+        },
         getList: function(){
             this.loading = true
             var formValues = new FormData()

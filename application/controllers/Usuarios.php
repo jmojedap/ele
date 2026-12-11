@@ -68,26 +68,6 @@ class Usuarios extends CI_Controller{
     
 // EXPLORACIÓN DE USUARIOS ANTERIOR
 //-----------------------------------------------------------------------------
-    
-    /**
-     * Exploración y búsqueda de usuarios
-     */
-    function explorar_ant($num_pagina = 1)
-    {
-        //Datos básicos de la exploración
-            $this->load->helper('text');
-            $data = $this->Usuario_model->data_explorar($num_pagina);
-        
-        //Opciones de filtros de búsqueda
-            $data['opciones_rol'] = $this->Item_model->opciones('categoria_id = 58', 'Todos');
-            $data['opciones_institucion'] = $this->App_model->opciones_institucion('id > 0', 'Todas');
-            
-        //Arrays con valores para contenido en la tabla
-            $data['arr_roles'] = $this->Item_model->arr_interno('categoria_id = 58');
-        
-        //Cargar vista
-            $this->load->view(TPL_ADMIN_NEW, $data);
-    }
 
     /**
      * AJAX
@@ -95,7 +75,7 @@ class Usuarios extends CI_Controller{
      * Devuelve JSON, que incluye string HTML de la tabla de exploración para la
      * página $num_pagina, y los filtros enviados por post
      * 
-     * @param type $num_pagina
+     * @param int $num_pagina
      */
     function tabla_explorar($num_pagina = 1)
     {
@@ -516,22 +496,6 @@ class Usuarios extends CI_Controller{
         $this->output->set_content_type('application/json')->set_output(json_encode($data));
     }
     
-    /*function activar_e($cod_activacion)
-    {
-        //$this->output->enable_profiler(TRUE);
-        $validar_contrasenas = $this->Usuario_model->validar_contrasenas();
-        
-        if ( $validar_contrasenas ) {
-            $row_usuario = $this->Usuario_model->activar($cod_activacion);
-
-            $this->load->model('Esp');
-            $this->Esp->crear_sesion($row_usuario, 1);
-            redirect("usuarios/editarme/edit/{$row_usuario->id}");
-        } else {
-            $this->activar($cod_activacion);
-        }
-    }*/
-    
     function test_email($usuario_id, $tipo_activacion = 'activar')
     {
         $row_usuario = $this->Pcrn->registro_id('usuario', $usuario_id);
@@ -640,8 +604,6 @@ class Usuarios extends CI_Controller{
                 $data['view_a'] = 'usuarios/contrasena_v';
                 $this->load->view(TPL_ADMIN_NEW, $data);
         }
-        
-        
     }
     
     /**

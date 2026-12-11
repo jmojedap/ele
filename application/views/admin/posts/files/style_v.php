@@ -144,6 +144,31 @@
         font-size: 1.2rem;
     }
 
+    #postFiles .post-file-icon.file-video {
+        color: #6f42c1;
+        background-color: #f1eafe;
+    }
+
+    #postFiles .post-file-icon.file-image {
+        color: #198754;
+        background-color: #e8f5ee;
+    }
+
+    #postFiles .post-file-icon.file-pdf {
+        color: #c0392b;
+        background-color: #fcece9;
+    }
+
+    #postFiles .post-file-icon.file-archive {
+        color: #9a6700;
+        background-color: #fff3d6;
+    }
+
+    #postFiles .post-file-icon.file-code {
+        color: #0b7285;
+        background-color: #e6f5f7;
+    }
+
     #postFiles .post-file-info {
         min-width: 0;
     }

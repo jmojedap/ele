@@ -1,13 +1,15 @@
 <link rel="stylesheet" href="<?= URL_RESOURCES ?>css/enfoque_lector.css"/>
-<?php $this->load->view('plan_lector/style_v') ?>
+<?php $this->load->view('plan_lector/plan_lector_style_v') ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
 <?php $this->load->view('assets/bootstrap_datepicker'); ?>
 
-<div id="enfoqueLectorApp">
-    <div class="container my-2" v-show="seccion != 'inicio'">
-        <div class="d-flex">
+<div id="planLectorApp">
+    <div class="container my-3" v-show="seccion != 'inicio'">
+        <div class="panel-section-bar">
             <button type="button" class="btn btn-primary btn-circle text-white panel-back-button"
-                aria-label="Volver al inicio" title="Volver al inicio" v-on:click="seccion = 'inicio'">
+                v-bind:aria-label="seccion == 'ver-archivo' ? 'Volver a archivos descargables' : 'Volver al inicio'"
+                v-bind:title="seccion == 'ver-archivo' ? 'Volver a archivos descargables' : 'Volver al inicio'"
+                v-on:click="volverAlPanel">
                 <i class="fas fa-arrow-left" aria-hidden="true"></i>
             </button>
 
@@ -32,57 +34,58 @@
                 </h3>
             </div>
 
+            <div class="panel-section-heading text-center w-100" v-show="seccion == 'ver-archivo'">
+                <h3 class="titulo-seccion">Archivo descargable</h3>
+            </div>
+
         </div>
     </div>
 
     <!-- SECCIÓN INICIO -->
     <div class="inicio" v-show="seccion == 'inicio'">
-        <div class="container">
-            <div class="welcome-container">
-                <h1 class="principal fw-bold">Bienvenido</h1>
-                <h2 class="subtitulo"><?= $row->titulo_contenido ?></h2>
+        <div class="panel-hero">
+            <div class="container">
+                <div class="welcome-container">
+                    <h1 class="principal fw-bold">Bienvenido</h1>
+                    <h2 class="subtitulo"><?= $row->titulo_contenido ?></h2>
+                </div>
+                <nav class="panel-navigation" aria-label="Secciones del plan lector">
+                    <button type="button" class="btn-el-1 panel-nav-item panel-nav-ritmo" v-on:click="seccion = 'ritmo-lector'">
+                        <span class="panel-nav-icon" aria-hidden="true">
+                            <i class="fas fa-book-open"></i>
+                        </span>
+                        <span>Ritmo lector</span>
+                    </button>
+                    <button type="button" class="btn-el-1 panel-nav-item panel-nav-velocidad" v-on:click="setContenido('lecturas')"
+                        v-bind:class="{'active': contenido == 'lecturas' }"
+                        v-bind:aria-pressed="contenido == 'lecturas'" aria-controls="panel-lecturas"
+                    >
+                        <span class="panel-nav-icon" aria-hidden="true">
+                            <i class="fas fa-stopwatch"></i>
+                        </span>
+                        <span>Velocidad lectora</span>
+                    </button>
+                    <button type="button" class="btn-el-1 panel-nav-item panel-nav-recursos" v-on:click="setContenido('archivos_descargables')"
+                        v-bind:class="{'active': contenido == 'archivos_descargables' }"
+                        v-bind:aria-pressed="contenido == 'archivos_descargables'" aria-controls="panel-recursos"
+                    >
+                        <span class="panel-nav-icon" aria-hidden="true">
+                            <i class="fas fa-folder-open"></i>
+                        </span>
+                        <span>Recursos descargables</span>
+                    </button>
+                </nav>
             </div>
-            <nav class="panel-navigation" aria-label="Secciones del enfoque lector">
-                <button type="button" class="btn-el-1 panel-nav-item d-flex animate__animated animate__bounceIn animate__slow" v-on:click="seccion = 'ritmo-lector'">
-                    <div class="only-lg">
-                        <i class="fas fa-chevron-circle-right" aria-hidden="true"></i>
-                    </div>
-                    <div class="ms-1">
-                        Ritmo lector
-                    </div>
-                </button>
-|
-                <button type="button" class="btn-el-1 panel-nav-item d-flex animate__animated animate__bounceIn animate__slow" v-on:click="setContenido('lecturas')"
-                    v-bind:class="{'active': contenido == 'lecturas' }"
-                >
-                    <div class="only-lg">
-                        <i class="fas fa-chevron-circle-right" aria-hidden="true"></i>
-                    </div>
-                    <div class="ms-1">
-                        Velocidad <br> lectora
-                    </div>
-                </button>
-                <button type="button" class="btn-el-1 panel-nav-item d-flex animate__animated animate__bounceIn animate__slow" v-on:click="setContenido('juegos_descargables')"
-                    v-bind:class="{'active': contenido == 'juegos_descargables' }"
-                >
-                    <div class="only-lg">
-                        <i class="fas fa-chevron-circle-right" aria-hidden="true"></i>
-                    </div>
-                    <div class="ms-1">
-                        Recursos <br> descargables
-                    </div>
-                </button>
-            </nav>
         </div>
         <div class="contenidos">
             <!-- CONTENIDO LECTURAS -->
-            <div class="container" v-show="contenido == 'lecturas'">
-                <h3 class="titulo-subseccion">Selecciona  la lectura que quieres realizar</h3>
+            <div class="container" id="panel-lecturas" v-show="contenido == 'lecturas'">
+                <h3 class="titulo-subseccion">Selecciona la lectura que quieres realizar</h3>
                 <div class="lecturas">
-                    <div v-for="(lectura,i) in lecturas" v-on:click="setLecturaDinamica(lectura.id)" class="card-lectura">
+                    <button type="button" v-for="(lectura,i) in lecturas" :key="lectura.id" v-on:click="setLecturaDinamica(lectura.id)" class="card-lectura">
                         <span class="badge bg-color-2 px-2">{{ i+1 }}</span>
-                        {{ lectura.nombre_post }}
-                    </div>
+                        <span>{{ lectura.nombre_post }}</span>
+                    </button>
                 </div>
             </div>
 
@@ -108,7 +111,7 @@
             </div>
 
             <!-- CONTENIDO PRÁCTICAS LECTORAS -->
-            <div class="container" v-show="contenido == 'practicas_lectoras'">
+            <!-- <div class="container d-none" v-show="contenido == 'practicas_lectoras'">
                 <h3 class="titulo-subseccion">Selecciona la práctica que deseas realizar</h3>
                 <div class="d-flex justify-content-center flex-wrap">
                     <div v-for="herramienta in practicasLectoras" v-on:click="seccion = herramienta.seccion"
@@ -124,16 +127,16 @@
                         </div>
                     </div>
                 </div>
-            </div>
+            </div> -->
 
-            <!-- CONTENIDO JUEGOS DESCARGABLES -->
-            <div class="container" v-show="contenido == 'juegos_descargables'">
-                <?php $this->load->view('plan_lector/panel/juegos_descargables_v') ?>
+            <!-- CONTENIDO ARCHIVOS DESCARGABLES -->
+            <div class="container" id="panel-recursos" v-show="contenido == 'archivos_descargables'">
+                <?php $this->load->view('plan_lector/panel/archivos_descargables_v') ?>
             </div>
         </div>
     </div>
 
-    <div v-show="seccion != 'inicio'">
+    <div v-if="seccion != 'inicio' && seccion != 'ver-archivo'">
         <div class="container">
             <div v-show="seccion == 'ritmo-lector'">
                 <div class="d-flex mb-2 justify-content-center">
@@ -147,8 +150,9 @@
             <iframe v-bind:src="frameContent" frameborder="0" class="frame-herramienta"></iframe>
         </div>
     </div>
+    <?php $this->load->view('plan_lector/panel/ver_archivo_v') ?>
     <?php $this->load->view('plan_lector/panel/lectura_modal_v') ?>
     <?php $this->load->view('plan_lector/panel/asignar_archivo_modal_v') ?>
 </div>
 
-<?php $this->load->view('plan_lector/panel/vue_v') ?>
+<?php $this->load->view('plan_lector/panel/panel_vue_v') ?>

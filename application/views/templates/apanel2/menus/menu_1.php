@@ -152,12 +152,12 @@
         $opciones_menus['contenidos_ap/editar'] = array('recursos', 'contenidos_ap', 'contenidos ap');
         $opciones_menus['contenidos_ap/instituciones'] = array('recursos', 'contenidos_ap', 'contenidos ap');
 
-        $opciones_menus['quices/explorar'] = array('recursos', 'quices', 'quices');
-        $opciones_menus['quices/construir'] = array('recursos', 'quices', 'quices');
-        $opciones_menus['quices/elementos'] = array('recursos', 'quices', 'quices');
-        $opciones_menus['quices/detalle'] = array('recursos', 'quices', 'quices');
-        $opciones_menus['quices/editar'] = array('recursos', 'quices', 'quices');
-        $opciones_menus['quices/temas'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/explorar'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/construir'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/elementos'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/detalle'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/editar'] = array('recursos', 'quices', 'quices');
+        $opciones_menus['admin/quices/temas'] = array('recursos', 'quices', 'quices');
 
         $opciones_menus['admin/paginas/explore'] = array('recursos', 'paginas', 'páginas');
         $opciones_menus['paginas/asignar'] = array('recursos', 'paginas', 'páginas');

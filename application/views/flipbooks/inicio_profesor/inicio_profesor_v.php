@@ -129,7 +129,7 @@
     <section class="inicio-panel" aria-labelledby="inicio-panel-title">
         <div class="inicio-panel__heading">
             <div>
-                <h2 id="inicio-panel-title">Panel Lector</h2>
+                <h2 id="inicio-panel-title">Plan Lector</h2>
                 <p>Contenidos asignados a tus grupos.</p>
             </div>
         </div>

@@ -8,8 +8,8 @@
     if ( $app_cf_index == 'grupos_importar_editar_anios_e' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
     if ( $app_cf_index == 'grupos_desasignar_profesores' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
     if ( $app_cf_index == 'grupos_desasignar_profesores_e' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
-    if ( $app_cf_index == 'grupos_importar_asignacion_panel_lector' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
-    if ( $app_cf_index == 'grupos_importar_asignacion_panel_lector_e' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
+    if ( $app_cf_index == 'grupos_importar_asignacion_plan_lector' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
+    if ( $app_cf_index == 'grupos_importar_asignacion_plan_lector_e' ) { $cl_nav_2['grupos_importar_editar_anios'] = 'active'; }
 ?>
 
 <script>

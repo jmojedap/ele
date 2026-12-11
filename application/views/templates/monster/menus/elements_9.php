@@ -19,7 +19,7 @@
                         text: 'Evidencias',
                         active: false,
                         icon: 'fa fa-question',
-                        cf: 'quices/explorar',
+                        cf: 'admin/quices/explorar',
                         sections: []
                     },
             ],

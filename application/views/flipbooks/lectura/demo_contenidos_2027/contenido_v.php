@@ -1,0 +1,27 @@
+<template v-if="contentTab === 'explora'">
+    <div v-if="bookLoading || unitLoading || articleLoading" class="eva-load-message" role="status">Cargando la lectura…</div>
+    <div v-else-if="unitError" class="eva-feedback" role="alert"><p>{{ unitError }}</p><button class="eva-secondary" @click="getContenidoUnidad(currentUnidad.numero)">Volver a cargar la unidad</button></div>
+    <div v-else-if="articleError" class="eva-feedback" role="alert"><p>{{ articleError }}</p><button class="eva-secondary" @click="getArticuloIfMissing">Volver a cargar el artículo</button></div>
+    <template v-else-if="currentArticuloHtml">
+        <article class="eva-book-article" aria-label="Lectura del artículo seleccionado" v-html="currentArticuloHtml"></article>
+        <details class="eva-article-notes" v-if="currentAnotaciones.length"><summary>Mis anotaciones de este tema ({{ currentAnotaciones.length }})</summary><div v-for="nota in currentAnotaciones" :key="nota.id"><p>{{ nota.anotacion }}</p><small v-if="Number(nota.calificacion) > 0">Calificación: {{ nota.calificacion }} / 100</small></div></details>
+        <p v-if="annotationError" class="eva-demo-note" role="status">{{ annotationError }}</p>
+        <div class="eva-next-step"><span><strong>Continúa tu lectura</strong><small>Artículo {{ articleIndex + 1 }} de {{ articulosUnidad.length }} · {{ currentUnidad.titulo }}</small></span><button class="eva-secondary" :disabled="articleIndex >= articulosUnidad.length - 1" @click="moveArticulo(1)">Siguiente artículo →</button></div>
+    </template>
+    <p v-else-if="!bookError" class="eva-load-message">{{ currentArticulo.articulo_id ? 'El contenido de este artículo no está disponible en la unidad.' : 'No hay artículos disponibles para esta unidad.' }}</p>
+</template>
+<template v-else-if="contentTab === 'video'">
+    <div class="eva-section-heading"><h2>De la luz al alimento</h2><span>Animación de muestra · 4 escenas</span></div>
+    <div :class="['eva-animation-stage', {playing: animationPlaying}]"><div class="eva-scene-label">{{ animationScenes[scene].title }}</div><?php $this->load->view('flipbooks/lectura/demo_contenidos_2027/planta_v'); ?><p class="eva-scene-caption" aria-live="polite">{{ animationScenes[scene].text }}</p></div>
+    <div class="eva-player-controls"><button class="eva-primary" @click="toggleAnimation">{{ animationPlaying ? 'Pausar' : (scene === 3 ? 'Volver a ver' : 'Reproducir') }}</button><button v-for="(item, index) in animationScenes" :key="item.title" :class="['eva-scene-dot', {active: scene === index}]" :aria-label="'Ver escena ' + (index + 1)" :aria-pressed="scene === index" @click="goToScene(index)">{{ index + 1 }}</button><span>Escena {{ scene + 1 }} de 4</span></div><p class="eva-demo-note">Este recorrido animado representa el espacio de video del formato propuesto.</p>
+</template>
+<template v-else-if="contentTab === 'mapa'">
+    <div class="eva-section-heading"><h2>Conecta las ideas</h2><span>Selecciona un concepto</span></div>
+    <div class="eva-mindmap"><div class="eva-map-root"><svg><use href="#eva-leaf"/></svg><strong>Fotosíntesis</strong><small>Fabricar alimento con luz</small></div><div class="eva-map-branches"><button v-for="node in mapNodes" :key="node.title" :class="{active: mapNode === node.title}" @click="mapNode = node.title"><span>{{ node.symbol }}</span><strong>{{ node.title }}</strong><small>{{ node.subtitle }}</small></button></div></div><div class="eva-info-box" aria-live="polite"><strong>{{ selectedMapNode.title }}</strong><p>{{ selectedMapNode.detail }}</p></div>
+</template>
+<template v-else-if="contentTab === 'imagen'">
+    <div class="eva-section-heading"><h2>Una planta, muchas conexiones</h2><span>Ilustración interactiva</span></div><div class="eva-image-explorer"><?php $this->load->view('flipbooks/lectura/demo_contenidos_2027/planta_v'); ?><div class="eva-image-hotspots"><button v-for="node in mapNodes" :key="node.title" :class="{active: mapNode === node.title}" @click="mapNode = node.title">{{ node.symbol }} {{ node.title }}</button></div></div><div class="eva-info-box" aria-live="polite"><strong>{{ selectedMapNode.title }}</strong><p>{{ selectedMapNode.detail }}</p></div>
+</template>
+<template v-else>
+    <article class="eva-reading"><span class="eva-pill">VAMOS UN POCO MÁS ALLÁ</span><h2>Una fábrica de vida<br>en cada hoja</h2><p>La <strong>fotosíntesis</strong> es el proceso por el que las plantas usan la energía de la luz para fabricar su alimento a partir de agua y dióxido de carbono.</p><div class="eva-equation"><span>☀ Luz</span><b>+</b><span>💧 Agua</span><b>+</b><span>CO₂</span><b>→</b><span>Alimento + O₂</span></div><details open><summary>¿Dónde sucede?</summary><p>Principalmente en las hojas, dentro de estructuras llamadas cloroplastos. Allí se encuentra la clorofila, un pigmento verde que absorbe energía de la luz.</p></details><details><summary>¿De dónde llegan los ingredientes?</summary><p>Las raíces absorben agua del suelo. El dióxido de carbono entra desde el aire por pequeños poros de las hojas llamados estomas.</p></details><details><summary>¿Por qué nos importa?</summary><p>La fotosíntesis produce materia orgánica que sostiene muchas cadenas alimentarias y libera oxígeno al ambiente.</p></details><button class="eva-primary" @click="completeReading">{{ completed.includes('lectura') ? 'Exploración completada ✓' : 'Entendido, completar exploración' }}</button></article>
+</template>

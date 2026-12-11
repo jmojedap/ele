@@ -2,7 +2,7 @@
     $seccion_sm = $this->uri->segment(2);
     if ( $this->uri->segment(2) == 'importar_editar_anios_e' ) { $seccion_sm = 'importar_editar_anios'; }
     if ( $this->uri->segment(2) == 'desasignar_profesores_e' ) { $seccion_sm = 'desasignar_profesores'; }
-    if ( $this->uri->segment(2) == 'importar_asignacion_panel_lector_e' ) { $seccion_sm = 'importar_asignacion_panel_lector'; }
+    if ( $this->uri->segment(2) == 'importar_asignacion_plan_lector_e' ) { $seccion_sm = 'importar_asignacion_plan_lector'; }
 
         $clases_sm[$seccion_sm] = 'active';
     
@@ -21,17 +21,17 @@
             'atributos' => 'title="Desasignar profesores de grupos con archivo Excel"'
         );
 
-        $arr_menus['importar_asignacion_panel_lector'] = array(
+        $arr_menus['importar_asignacion_plan_lector'] = array(
             'icono' => '<i class="fa fa-book"></i>',
-            'texto' => 'Panel lector',
-            'link' => "grupos/importar_asignacion_panel_lector/",
-            'atributos' => 'title="Panel lector de grupos"'
+            'texto' => 'Plan lector',
+            'link' => "grupos/importar_asignacion_plan_lector/",
+            'atributos' => 'title="Plan lector de grupos"'
         );
         
     //Elementos de menú según el rol del visitante
-        $elementos_rol[0] = array('importar_editar_anios', 'desasignar_profesores', 'importar_asignacion_panel_lector');
-        $elementos_rol[1] = array('importar_editar_anios', 'desasignar_profesores', 'panel_lector');
-        $elementos_rol[2] = array('importar_editar_anios');
+        $elementos_rol[0] = array('importar_editar_anios', 'desasignar_profesores', 'importar_asignacion_plan_lector');
+        $elementos_rol[1] = array('importar_editar_anios', 'desasignar_profesores', 'importar_asignacion_plan_lector');
+        $elementos_rol[2] = array('importar_editar_anios', 'desasignar_profesores', 'importar_asignacion_plan_lector');
         
     //Definiendo menú mostrar, según el rol del visitante
         $elementos = $elementos_rol[$this->session->userdata('rol_id')];

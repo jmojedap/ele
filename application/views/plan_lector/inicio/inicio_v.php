@@ -1,4 +1,5 @@
-<?php $this->load->view('enfoque_lector/inicio/style_v') ?>
+<link rel="stylesheet" href="<?= URL_RESOURCES ?>css/enfoque_lector.css"/>
+<?php $this->load->view('plan_lector/plan_lector_style_v') ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
 
 <div id="enfoqueLectorApp">

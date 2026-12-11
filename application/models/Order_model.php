@@ -811,7 +811,7 @@ class Order_model extends CI_Model{
      * Tras la confirmación Wompi, se envía un mensaje de estado del pedido
      * al cliente
      * 
-     * @param type $order_id
+     * @param int $order_id
      */
     function email_buyer($order_id)
     {
@@ -840,9 +840,20 @@ class Order_model extends CI_Model{
                 $this->email->subject($subject);
                 $this->email->message($this->message_buyer($row_order));
                 
-                $this->email->send();   //Enviar
+                $sent = $this->email->send();
 
-            $data = array('status' => 1, 'message' => 'E-mail enviado');
+            if ( $sent )
+            {
+                $data = array('status' => 1, 'message' => 'Correo aceptado por el sistema de envío');
+            } else {
+                $data = array('status' => 0, 'message' => 'No se pudo enviar el correo');
+
+                log_message(
+                    'error',
+                    'email_buyer | Pedido ' . $order_id . ' | ' .
+                    $this->email->print_debugger(array())
+                );
+            }
         }
 
         return $data;

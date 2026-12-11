@@ -16,142 +16,6 @@ class Esp extends CI_Model {
 //---------------------------------------------------------------------------------------------------------
 
     /**
-     * 2018-08-18
-     * Devuelve row de usuario según un username escrito en formulario de login
-     * 
-     * @param type $username
-     * @return type
-     */
-    function z_row_username($username) {
-        $row_username = NULL;
-
-        $condicion = "(username='{$username}' OR email='{$username}')";
-
-        $this->db->select('id, nombre, apellidos, rol_id, username, institucion_id, grupo_id, cpw, password, ant_password, activo');
-        $this->db->where($condicion);
-        $this->db->limit(1);
-        $query = $this->db->get('usuario');
-
-        if ($query->num_rows() > 0) {
-            $row_username = $query->row();
-        }
-
-        return $row_username;
-    }
-
-    /**
-     * Función de validación utilizada para el login en el sistema
-     * 
-     * En la lista de reglas de validación de password se pone después de la regla MD5 para que 
-     * la cadena ya venga convertida para la comparación con la base de datos
-     * 
-     * @param type $password
-     * @return type 
-     */
-    function z_login_password($password) {
-
-        $this->load->model('Esp');
-        $username = $this->input->post('username');
-
-        $login_password = $this->Esp->verificar_login($username, $password);
-        return $login_password;
-    }
-
-    function z_estado_usuario($row_usuario) {
-        $estado_usuario = 1;    //Valor inicial, 1 => activo
-
-        if (!is_null($row_usuario)) {
-            if ($row_usuario->estado == 0) {
-                $estado_usuario = 0;    //0 => inactivo
-            }
-        } else {
-            $estado_usuario = 2;    //2 => inexistente
-        }
-
-        return $estado_usuario;
-    }
-
-    /**
-     * Verificar si la combinación de username y password existe en un mismo registro
-     * Modificada: 2018-11-14
-     * 
-     * @param type $row_usuario
-     * @param type $password
-     * @return boolean
-     */
-    function z_validar_password($row_usuario, $password) {
-        $valida = 0;
-
-        if (!is_null($row_usuario)) {
-            $epw = md5($password);
-            $pw_comparar = $row_usuario->ant_password;
-
-            if ($row_usuario->cpw) {
-                $epw = crypt($password, $row_usuario->password);
-                $pw_comparar = $row_usuario->password;
-            }
-
-            if ($pw_comparar == $epw) {
-                $valida = 1;
-
-                if (!$row_usuario->cpw) {
-                    //Se asigna la contraseña encriptada
-                    $this->load->model('Usuario_model');
-                    $this->Usuario_model->establecer_contrasena($row_usuario->id, $password);
-                }
-            }
-        }
-
-        return $valida;
-    }
-
-    /**
-     * Crea la sesión de usuario
-     * 
-     * @param type $row_usuario
-     * @param type $registrar_login
-     */
-    function z_crear_sesion($row_usuario, $registrar_login) {
-        $data = $this->session_data($row_usuario);
-        $this->session->set_userdata($data);
-
-        //Registrar evento de login en la tabla [evento]
-        if ($registrar_login) {
-            $this->load->model('Evento_model');
-            $this->Evento_model->guardar_ev_login($row_usuario);
-        }
-    }
-
-    /**
-     * DESACTIVADA 2018-11-16
-     * Array de datos para la creación de sesión de usuario
-     * 
-     * @param type $row_usuario
-     * @return type
-     */
-    function z_session_data($row_usuario) {
-
-        //$row_usuario = $this->Pcrn->registro('usuario', "username = '{$username}'");
-        //$data general
-        $data = array(
-            'logged' => TRUE,
-            'nombre_usuario' => $row_usuario->username,
-            'nombre' => $row_usuario->nombre,
-            'nombre_completo' => "{$row_usuario->nombre} {$row_usuario->apellidos}",
-            'usuario_id' => $row_usuario->id,
-            'rol_id' => $row_usuario->rol_id,
-            'row' => $row_usuario,
-            'src_img' => URL_IMG . 'usuarios/usuario.png'
-        );
-
-        //$data específico
-        $data_especifico = $this->session_data_app($row_usuario);
-
-        //Devolver array completo
-        return array_merge($data, $data_especifico);
-    }
-
-    /**
      * Variables de sesión de usuario, específicas para plataformaenlinea.com
      * 2023-09-15
      * @param object $row_usuario
@@ -198,6 +62,10 @@ class Esp extends CI_Model {
 
         //Super rol, grupo de roles de usuario
         $data['srol'] = $this->superrol($row_usuario->rol_id);
+
+        //Puntos actuales del usuario
+        $this->load->model('Usuario_punto_model');
+        $data['puntos_actuales'] = $this->Usuario_punto_model->total_puntos($row_usuario->id);
 
         return $data;
     }

@@ -339,7 +339,7 @@ class Orders extends CI_Controller{
     }
 
     /**
-     * Página de confirmación que ejecuta remotamente Wompi  al 
+     * Página de confirmación que ejecuta remotamente Wompi al 
      * terminar una transacción. Recibe datos de Wompi vía post, actualiza 
      * datos del pago del pedido
      */

@@ -36,8 +36,8 @@
                     aria-label="Arrastrar para cambiar el orden">
                     <i class="fas fa-grip-vertical" aria-hidden="true"></i>
                 </button>
-                <div class="post-file-icon" aria-hidden="true">
-                    <i class="fas fa-file-alt"></i>
+                <div class="post-file-icon" v-bind:class="fileTypeClass(file)" aria-hidden="true">
+                    <i v-bind:class="fileTypeIcon(file)"></i>
                 </div>
                 <div class="post-file-info">
                     <a v-bind:href="file.url" class="post-file-title" target="_blank" rel="noopener"

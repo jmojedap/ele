@@ -1,7 +1,7 @@
 <?php
 class File_model extends CI_Model{
 
-// FILE MODEL 2025-02-06
+// FILE MODEL 2026-10-06
 //-----------------------------------------------------------------------------
 
 // INFO FUNCTIONS
@@ -209,7 +209,7 @@ class File_model extends CI_Model{
     /**
      * Realiza el upload de un file al servidor, crea el registro asociado en
      * la tabla "file".
-     * 2025-02-06
+     * 2026-10-06
      */
     function upload($user_id, $file_id = NULL)
     {
@@ -226,7 +226,7 @@ class File_model extends CI_Model{
                 $row = $this->save($file_id, $upload_data);
                 
             //Si es imagen, se generan miniaturas y edita imagen original
-                if ( $row->is_image ) {
+                if ( !is_null($row) && $row->is_image ) {
                     $data['original_modified'] = $this->mod_original($upload_data['full_path']);
                     $data['thumbnails'] = $this->create_thumbnails($row);
                 }
@@ -267,7 +267,7 @@ class File_model extends CI_Model{
 
     /**
      * Crea el registro del file en la tabla file
-     * 2024-02-15
+     * 2026-10-06
      */
     function insert($upload_data)
     {
@@ -286,7 +286,6 @@ class File_model extends CI_Model{
             $arr_row['related_1'] = ( ! is_null($this->input->post('related_1')) ) ? $this->input->post('related_1') : 0;
             $arr_row['album_id'] = ( ! is_null($this->input->post('album_id')) ) ? $this->input->post('album_id') : 0;
             $arr_row['integer_1'] = ( ! is_null($this->input->post('integer_1')) ) ? $this->input->post('integer_1') : 0;
-            $arr_row['position'] = $this->get_position($arr_row);
             $arr_row['updated_at'] = date('Y-m-d H:i:s');
             $arr_row['updater_id'] = $upload_data['user_id'];
             $arr_row['created_at'] = date('Y-m-d H:i:s');
@@ -301,10 +300,20 @@ class File_model extends CI_Model{
                 $arr_row = array_merge($arr_row, $arr_dimensions);
             }
             
-        //Insertar
-            $this->db->insert('files', $arr_row);
+        //Normalizar y asignar la posición bajo el mismo bloqueo que usa el reordenamiento.
+        $lock = $this->acquire_position_lock();
+        if ( $lock === FALSE ) return 0;
 
-        return $this->db->insert_id();
+        try {
+            if ( !$this->normalize_positions($arr_row) ) return 0;
+            $arr_row['position'] = $this->get_position($arr_row);
+            if ( $arr_row['position'] === FALSE || $arr_row['position'] > 65535 ) return 0;
+            if ( !$this->db->insert('files', $arr_row) ) return 0;
+
+            return $this->db->insert_id();
+        } finally {
+            $this->release_position_lock($lock);
+        }
     }
 
     /**
@@ -480,16 +489,58 @@ class File_model extends CI_Model{
     
     /**
      * Actualizar registro en la tabla file
-     * 2019-09-14
+     * 2026-10-06
      */
     function update($file_id, $arr_row)
     {
-        $this->db->where('id', $file_id);
-        $this->db->update('files', $arr_row);
-        
-        $data = array('status' => 1);
+        //Las ediciones de posición o grupo también deben respetar el bloqueo de orden.
+        $order_fields = array('table_id', 'related_1', 'album_id', 'position');
+        if ( !array_intersect($order_fields, array_keys($arr_row)) ) {
+            $success = $this->db->where('id', $file_id)->update('files', $arr_row);
+            return array('status' => $success ? 1 : 0);
+        }
 
-        return $data;
+        $data = array('status' => 0);
+        $lock = $this->acquire_position_lock();
+        if ( $lock === FALSE ) return $data;
+
+        try {
+            $file = $this->Db_model->row_id('files', intval($file_id));
+            if ( is_null($file) ) return $data;
+            $target = clone $file;
+            $group_changed = FALSE;
+            foreach ( array('table_id', 'related_1', 'album_id') as $field ) {
+                if ( !array_key_exists($field, $arr_row) ) continue;
+                $value = filter_var($arr_row[$field], FILTER_VALIDATE_INT);
+                if ( $value === FALSE || $value < 0 ) return $data;
+                $arr_row[$field] = $value;
+                if ( $value != $file->$field ) $group_changed = TRUE;
+                $target->$field = $value;
+            }
+
+            $files = $this->position_files($target);
+            if ( $files === FALSE ) return $data;
+            $qty_files = count($files) + ($group_changed ? 1 : 0);
+            $new_position = NULL;
+            if ( array_key_exists('position', $arr_row) ) {
+                $new_position = filter_var($arr_row['position'], FILTER_VALIDATE_INT);
+                if ( $new_position === FALSE || $new_position < 0 || $new_position >= $qty_files ) return $data;
+                unset($arr_row['position']);
+            } else if ( $group_changed ) {
+                $new_position = $qty_files - 1;
+            }
+            if ( $qty_files > 65536 ) return $data;
+
+            if ( count($arr_row) && !$this->db->where('id', $file->id)->update('files', $arr_row) ) return $data;
+            if ( $group_changed && !$this->normalize_positions($file) ) return $data;
+            $success = is_null($new_position)
+                ? $this->normalize_positions($target)
+                : $this->reorder_position($target, $new_position);
+            if ( $success ) $data['status'] = 1;
+            return $data;
+        } finally {
+            $this->release_position_lock($lock);
+        }
     }
 
     /**
@@ -523,62 +574,149 @@ class File_model extends CI_Model{
     /**
      * Devuelve entero, para campo files.position, en el momento de insertar
      * el registro en la tabla files cuando se carga un archivo.
-     * 2022-02-11
+     * 2026-10-06
      */
     function get_position($arr_row)
     {
-        $condition = "table_id = {$arr_row['table_id']} AND related_1 = {$arr_row['related_1']} AND album_id = {$arr_row['album_id']}";
-        $num_rows = $this->Db_model->num_rows('files', $condition);
+        //El llamador debe mantener el bloqueo hasta completar la inserción.
+        $this->db->select_max('position', 'max_position');
+        $this->db->where('table_id', $arr_row['table_id']);
+        $this->db->where('related_1', $arr_row['related_1']);
+        $this->db->where('album_id', $arr_row['album_id']);
+        $query = $this->db->get('files');
+        if ( $query === FALSE ) return FALSE;
 
-        $position = $num_rows;
+        $max_position = $query->row()->max_position;
+        return is_null($max_position) ? 0 : intval($max_position) + 1;
+    }
 
-        return $position;
+    /**
+     * Bloqueo cooperativo por base de datos, compatible con MyISAM.
+     * Un solo nombre evita carreras al mover archivos entre grupos.
+     * 2026-10-06
+     */
+    protected function acquire_position_lock()
+    {
+        $name = 'files_position_' . sha1($this->db->database . ':' . $this->db->dbprefix);
+        $query = $this->db->query('SELECT GET_LOCK(?, 10) AS acquired', array($name));
+        if ( $query === FALSE || intval($query->row()->acquired) !== 1 ) {
+            log_message('error', 'File_model: no se pudo adquirir el bloqueo de posiciones');
+            return FALSE;
+        }
+        return $name;
+    }
+
+    /**
+     * Libera el bloqueo de posiciones adquirido por esta conexión.
+     * 2026-10-06
+     */
+    protected function release_position_lock($name)
+    {
+        $this->db->query('SELECT RELEASE_LOCK(?)', array($name));
+    }
+
+    /**
+     * Obtiene los archivos del mismo grupo ordenados por posición e ID.
+     * 2026-10-06
+     */
+    protected function position_files($group)
+    {
+        $group = (array) $group;
+        $this->db->select('id, position');
+        $this->db->where('table_id', $group['table_id']);
+        $this->db->where('related_1', $group['related_1']);
+        $this->db->where('album_id', $group['album_id']);
+        $this->db->order_by('position', 'ASC');
+        $this->db->order_by('id', 'ASC');
+        $query = $this->db->get('files');
+        return $query === FALSE ? FALSE : $query->result();
+    }
+
+    /**
+     * Reasigna 0..N-1 en una sola consulta; usar únicamente bajo el bloqueo.
+     * 2026-10-06
+     */
+    protected function write_positions($files, $group)
+    {
+        if ( count($files) > 65536 ) return FALSE; //position es SMALLINT UNSIGNED.
+        $cases = array();
+        $ids = array();
+        $params = array();
+        foreach ( $files as $position => $file ) {
+            if ( intval($file->position) === $position ) continue;
+            $cases[] = 'WHEN ? THEN ?';
+            $params[] = intval($file->id);
+            $params[] = $position;
+            $ids[] = intval($file->id);
+        }
+        if ( !count($ids) ) return TRUE;
+
+        $group = (array) $group;
+        $params[] = $group['table_id'];
+        $params[] = $group['related_1'];
+        $params[] = $group['album_id'];
+        $params = array_merge($params, $ids);
+        $table = $this->db->escape_identifiers($this->db->dbprefix('files'));
+        $sql = 'UPDATE ' . $table . ' SET position = CASE id ' . implode(' ', $cases)
+            . ' ELSE position END WHERE table_id = ? AND related_1 = ? AND album_id = ?'
+            . ' AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+        return $this->db->query($sql, $params) !== FALSE;
+    }
+
+    /**
+     * Normaliza las posiciones del grupo desde cero; requiere el bloqueo.
+     * 2026-10-06
+     */
+    protected function normalize_positions($group)
+    {
+        $files = $this->position_files($group);
+        return $files !== FALSE && $this->write_positions($files, $group);
+    }
+
+    /**
+     * Mueve el archivo y normaliza el orden de su grupo bajo el bloqueo.
+     * 2026-10-06
+     */
+    protected function reorder_position($file, $new_position)
+    {
+        $files = $this->position_files($file);
+        if ( $files === FALSE || $new_position < 0 || $new_position >= count($files) ) return FALSE;
+
+        $ordered_files = array();
+        $found = FALSE;
+        foreach ( $files as $item ) {
+            if ( intval($item->id) === intval($file->id) ) {
+                $file->position = $item->position;
+                $found = TRUE;
+            } else {
+                $ordered_files[] = $item;
+            }
+        }
+        if ( !$found ) return FALSE;
+        array_splice($ordered_files, $new_position, 0, array($file));
+        return $this->write_positions($ordered_files, $file);
     }
 
     /**
      * Actualizar el campo files.position, para un archivo específico
-     * 2021-02-11
+     * 2026-10-06
      */
     function update_position($file_id, $new_position)
     {
         $data['status'] = 0;   //Resultado por defecto
+        $new_position = filter_var($new_position, FILTER_VALIDATE_INT);
+        if ( $new_position === FALSE || $new_position < 0 ) return $data;
+        $lock = $this->acquire_position_lock();
+        if ( $lock === FALSE ) return $data;
 
-        //Identificar file
-        $file = $this->Db_model->row_id('files', $file_id);
-        if ( is_null($file) ) return $data;
-
-        $new_position = intval($new_position);
-
-        //Obtener únicamente los archivos del mismo post y álbum, ordenados actualmente.
-        $this->db->where('table_id', $file->table_id);
-        $this->db->where('related_1', $file->related_1);
-        $this->db->where('album_id', $file->album_id);
-        $this->db->order_by('position', 'ASC');
-        $this->db->order_by('id', 'ASC');
-        $files = $this->db->get('files')->result();
-
-        $max_position = count($files);
-        if ( $new_position < 0 || $new_position >= $max_position ) return $data;
-
-        //Construir el nuevo orden y normalizar las posiciones desde cero.
-        $ordered_files = array();
-        foreach ( $files as $item ) {
-            if ( intval($item->id) != intval($file_id) ) {
-                $ordered_files[] = $item;
-            }
+        try {
+            //Leer después de adquirir el bloqueo, nunca antes.
+            $file = $this->Db_model->row_id('files', intval($file_id));
+            if ( !is_null($file) && $this->reorder_position($file, $new_position) ) $data['status'] = 1;
+            return $data;
+        } finally {
+            $this->release_position_lock($lock);
         }
-        array_splice($ordered_files, $new_position, 0, array($file));
-
-        $this->db->trans_start();
-        foreach ( $ordered_files as $position => $item ) {
-            $this->db->where('id', $item->id);
-            $this->db->update('files', array('position' => $position));
-        }
-        $this->db->trans_complete();
-
-        if ( $this->db->trans_status() ) $data['status'] = 1;
-
-        return $data;
     }
     
 // ELIMINACIÓN
@@ -610,7 +748,7 @@ class File_model extends CI_Model{
     
     /**
      * Elimina file del servidor y sus miniaturas y el el registro en la tabla files
-     * 2021-02-20
+     * 2026-10-06
      */
     function delete($file_id, $session_data)
     {   
@@ -618,15 +756,14 @@ class File_model extends CI_Model{
 
         if ( $this->deleteable($file_id, $session_data) )
         {
-            //Eliminar files del servidor
+            //Conservar la ruta y eliminar primero el registro bajo el bloqueo.
                 $row_file = $this->Db_model->row_id('files', $file_id);
-                if ( ! is_null($row_file) ) 
-                {
+                $qty_deleted = $this->delete_rows($file_id);
+
+            //No borrar el archivo físico si el bloqueo o la eliminación fallaron.
+                if ( $qty_deleted > 0 && !is_null($row_file) ) {
                     $this->unlink($row_file->folder, $row_file->file_name);
                 }
-            
-            //Eliminar registros de la base de datos
-                $qty_deleted = $this->delete_rows($file_id);
         }
 
         return $qty_deleted;
@@ -634,36 +771,35 @@ class File_model extends CI_Model{
     
     /**
      * Elimina de la BD los registros asociados al file
-     * 2022-02-11
+     * 2026-10-06
      */
     function delete_rows($file_id)
     {
-        $qty_deleted = 0;   //Valor inicial por defecto
-        
-        //Identificar file
-        $file = $this->Db_model->row_id('files', $file_id);
-        if ( ! is_null($file) )
-        {
-            //Desvincular registro de files con otros elementos
-            $this->delete_related_rows($file->id);
+        $lock = $this->acquire_position_lock();
+        if ( $lock === FALSE ) return 0;
 
-            //Actualizar files.position de los files del mismo álbum
-            $this->db->query("UPDATE files SET position = (position - 1) WHERE position > {$file->position}");
-
-            //Eliminar registro de tabla files
-            $this->db->where('id', $file->id)->delete('files');
-
+        try {
+            $file = $this->Db_model->row_id('files', intval($file_id));
+            if ( is_null($file) ) return 0;
+            if ( !$this->delete_related_rows($file->id) ) return 0;
+            if ( !$this->db->where('id', $file->id)->delete('files') ) return 0;
             $qty_deleted = $this->db->affected_rows();
-        }
 
-        return $qty_deleted;
+            //Normalizar únicamente el mismo table_id, related_1 y album_id.
+            if ( !$this->normalize_positions($file) ) {
+                log_message('error', 'File_model: no se pudieron normalizar las posiciones al eliminar file ' . $file->id);
+            }
+            return $qty_deleted;
+        } finally {
+            $this->release_position_lock($lock);
+        }
     }
     
     /**
      * Elimina los registros que relacionan al file con otros elementos de la
      * base de datos. Tambien edita los fields de registros referentes al 
      * file_id
-     * 2023-07-09
+     * 2026-10-06
      */
     function delete_related_rows($file_id)
     {
@@ -674,7 +810,7 @@ class File_model extends CI_Model{
 
         //Actualizar registros en tablas tablas
             //$this->db->where('image_id', $file_id)->update('usuarios', $arr_row);
-            $this->db->where('imagen_id', $file_id)->update('post', $arr_row);
+            return $this->db->where('imagen_id', $file_id)->update('post', $arr_row);
     }
 
     /**

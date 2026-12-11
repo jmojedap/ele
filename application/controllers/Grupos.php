@@ -1676,7 +1676,7 @@ class Grupos extends CI_Controller{
      * Mostrar formulario de importación de la asignación de posts tipo panel lector a los grupos.
      * 2026-09-23
      */
-    function importar_asignacion_panel_lector()
+    function importar_asignacion_plan_lector()
     {
         //Configuración
             $data['help_note'] = 'Se asignarán posts tipo panel lector a los grupos
@@ -1684,10 +1684,10 @@ class Grupos extends CI_Controller{
             $data['help_tips'] = array(
                 'Las columnas A, B no pueden estar vacías.',
             );
-            $data['template_file_name'] = 'f39_asignacion_panel_lector_grupos.xlsx';
+            $data['template_file_name'] = 'f39_asignacion_plan_lector_grupos.xlsx';
             $data['url_file'] = base_url("assets/formatos_cargue/{$data['template_file_name']}");
             $data['sheet_name'] = 'grupos_posts';
-            $data['destination_form'] = 'grupos/importar_asignacion_panel_lector_e';
+            $data['destination_form'] = 'grupos/importar_asignacion_plan_lector_e';
 
         //Vista
             $data['head_title'] = 'Grupos';
@@ -1703,7 +1703,7 @@ class Grupos extends CI_Controller{
      * Ejecuta el proceso de asignación de posts tipo panel lector a los grupos según el archivo de excel cargado.
      * 2026-09-23
      */
-    function importar_asignacion_panel_lector_e()
+    function importar_asignacion_plan_lector_e()
     {
         //Proceso
         $this->load->library('excel_new');
@@ -1711,7 +1711,7 @@ class Grupos extends CI_Controller{
         
         if ( $imported_data['status'] == 1 )
         {
-            $data = $this->Grupo_model->asignar_panel_lector_masivo($imported_data['arr_sheet']);
+            $data = $this->Grupo_model->asignar_plan_lector_masivo($imported_data['arr_sheet']);
         }
 
         //Cargue de variables
@@ -1719,7 +1719,7 @@ class Grupos extends CI_Controller{
             $data['message'] = $imported_data['message'];
             $data['arr_sheet'] = $imported_data['arr_sheet'];
             $data['sheet_name'] = $this->input->post('sheet_name');
-            $data['back_destination'] = "grupos/importar_asignacion_panel_lector/";
+            $data['back_destination'] = "grupos/importar_asignacion_plan_lector/";
         
         //Cargar vista
             $data['head_title'] = 'Grupos';

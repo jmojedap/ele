@@ -1198,13 +1198,13 @@ class Grupo_model extends CI_Model{
      * Asigna masivamente artículos a temas, tabla post, tipo_id = 126
      * 2026-09-23
      */
-    function asignar_panel_lector_masivo($arr_sheet)
+    function asignar_plan_lector_masivo($arr_sheet)
     {
         $data = ['qty_imported' => 0, 'results' => []];
         
         foreach ( $arr_sheet as $key => $row_data )
         {
-            $data_import = $this->asignar_panel_lector($row_data);
+            $data_import = $this->asignar_plan_lector($row_data);
             $data['qty_imported'] += $data_import['status'];
             $data['results'][$key + 2] = $data_import;
         }
@@ -1216,7 +1216,7 @@ class Grupo_model extends CI_Model{
      * Asigna un post panel lector (tipo 128) a un grupo
      * 2026-09-23
      */
-    function asignar_panel_lector($row_data)
+    function asignar_plan_lector($row_data)
     {
         //Validar
             $error_text = '';
