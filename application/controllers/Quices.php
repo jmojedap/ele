@@ -112,4 +112,23 @@ class Quices extends CI_Controller{
 
         $this->load->view('quices/demo/template_v', $data);
     }
+
+    /**
+     * Muestra una miniapp educativa, con su propio Vue 3 y componentes.
+     * 2026-12-12
+     */
+    function miniapps($app_key = 'multiplicar')
+    {
+        $miniapps = [
+            'multiplicar' => ['folder' => '2026', 'view' => 'multiplicar'],
+        ];
+
+        $folder = ( isset($miniapps[$app_key]['folder']) ) ? $miniapps[$app_key]['folder'] : '2026';
+        $view = ( isset($miniapps[$app_key]['view']) ) ? $miniapps[$app_key]['view'] : 'multiplicar';
+
+        $data['head_title'] = 'Mini App';
+        $data['view_a'] = "miniapps/{$folder}/{$view}/{$view}_v";
+
+        $this->load->view('templates/miniapps/main', $data);
+    }
 }

@@ -6,7 +6,7 @@
             this.cargar_pa_asignadas();
         },
         data: {
-            app_url: '<?php echo base_url() ?>',
+            app_url: '<?php echo base_url('api/') ?>',
             carpeta_uploads: '<?php echo $carpeta_uploads ?>',
             num_pagina: <?php echo $num_pagina ?>,
             max_num_pag: <?php echo $row->num_paginas - 1 ?>,
