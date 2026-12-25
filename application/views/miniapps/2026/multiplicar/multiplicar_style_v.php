@@ -56,10 +56,14 @@
     .level-copy strong { font-size: 14px; }
     .level-copy small { font-size: 11px; font-weight: 700; }
     .level-check { margin-left: auto; font-size: 15px; }
-    .round-progress { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 12px 2px 10px; font-size: 12px; }
+    .round-progress { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin: 12px 2px 10px; font-size: 12px; }
+    .point-summary { display: flex; flex-wrap: wrap; gap: 6px; }
     .score-counter { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9px; background: #fff1d3; color: #855908; font-weight: 700; }
     .score-counter > span { font-size: 18px; line-height: 1; }
+    .account-score { background: #edf0f6; color: var(--ink); }
+    .account-score > span { color: #ae760a; }
     .multiply-workspace { display: grid; grid-template-columns: 1fr 1.06fr; align-items: start; gap: 22px; }
+    .cycle-loading { max-width: 520px; margin: 25px auto; padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: white; text-align: center; }
     .operation-card, .coach-card { border: 1px solid var(--border); border-radius: 24px; background: white; box-shadow: 0 5px 18px #29334b03; }
     .operation-card { padding: 24px; background: radial-gradient(circle at 6% 95%, #f4f9f6, transparent 38%), #fff; }
     .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

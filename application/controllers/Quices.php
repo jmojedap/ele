@@ -121,6 +121,7 @@ class Quices extends CI_Controller{
     {
         $miniapps = [
             'multiplicar' => ['folder' => '2026', 'view' => 'multiplicar'],
+            'tablas_multiplicar' => ['folder' => '2026', 'view' => 'tablas_multiplicar'],
         ];
 
         $folder = ( isset($miniapps[$app_key]['folder']) ) ? $miniapps[$app_key]['folder'] : '2026';

@@ -150,7 +150,7 @@ test('a cycle earns 1, 2 and 4 points exactly once and restarts at zero', () => 
     assert.equal(app.isSessionComplete, false);
 });
 
-test('every automatically advanced step can be restored after reloading', () => {
+test('every intermediate step can be restored and a finished cycle starts fresh on reload', () => {
     const store = new Map();
     let app = mount(store);
     goToLevel(app, 3);
@@ -159,6 +159,7 @@ test('every automatically advanced step can be restored after reloading', () => 
             app.answer = String(app.currentStep.expected);
             app.checkAnswer();
         } else app.placeDigit(app.currentStep.id);
+        if (app.isSessionComplete) break;
         const index = app.stepIndex;
         app = mount(store);
         assert.equal(app.levelId, 3);
@@ -167,7 +168,6 @@ test('every automatically advanced step can be restored after reloading', () => 
     assert.equal(app.exercise.a * app.exercise.b, 144);
     assert.equal(app.completedCount, 3);
     assert.equal(app.points, 7);
-    app.nextExercise();
     app = mount(store);
     assert.equal(app.exerciseIndex, 0);
     assert.equal(app.points, 0);
@@ -184,6 +184,7 @@ test('points survive reloading throughout the cycle and are awarded only on the 
                 app.answer = String(app.currentStep.expected);
                 app.checkAnswer();
             } else app.placeDigit(app.currentStep.id);
+            if (app.isSessionComplete) break;
             const points = app.points;
             app = mount(store);
             assert.equal(app.points, points);
@@ -221,9 +222,29 @@ test('SweetAlert shows the earned total once and its confirmation starts a new c
     assert.equal(app.points, 0);
     assert.equal(mount(store).points, 0);
     const restored = mount(completed, false, { Swal });
-    assert.equal(restored.points, 7);
-    assert.equal(alerts.length, 2, 'A completed saved cycle reopens its result');
-    assert.equal(alerts[1].title, '¡Ganaste 7 puntos!');
+    assert.equal(restored.points, 0);
+    assert.equal(alerts.length, 1, 'Reloading must not show the reward for an already finished cycle');
+});
+
+test('opening an untouched cycle and replaying replace every type even with the same random draws', () => {
+    const store = new Map();
+    let app = mount(store);
+    let previous = app.exercises.map(ex => `${ex.a}x${ex.b}`);
+    for (let attempt = 0; attempt < 10; attempt++) {
+        app = mount(store);
+        assert.equal(app.points, 0);
+        assert.equal(app.stepIndex, 0);
+        app.exercises.forEach((ex, index) => assert.notEqual(`${ex.a}x${ex.b}`, previous[index]));
+        previous = app.exercises.map(ex => `${ex.a}x${ex.b}`);
+        app.startRound();
+        app.exercises.forEach((ex, index) => assert.notEqual(`${ex.a}x${ex.b}`, previous[index]));
+        previous = app.exercises.map(ex => `${ex.a}x${ex.b}`);
+    }
+    app.answer = String(app.currentStep.expected);
+    app.checkAnswer();
+    const resumed = mount(store);
+    assert.equal(resumed.stepIndex, 1);
+    assert.equal(JSON.stringify(resumed.exercises), JSON.stringify(app.exercises), 'An ongoing exercise is preserved');
 });
 
 test('invalid saves and unavailable browser storage do not block practice', () => {
@@ -608,4 +629,184 @@ test('typing numbers in the visual modal does not edit the exercise answer', () 
     app.handleKeydown({ key: '5', target: { tagName: 'BUTTON' }, preventDefault() {} });
     app.handleKeydown({ key: 'Backspace', target: { tagName: 'BUTTON' }, preventDefault() {} });
     assert.equal(app.answer, '4');
+});
+
+class PracticeForm {
+    constructor() { this.values = new Map(); }
+    append(key, value) { this.values.set(key, String(value)); }
+    get(key) { return this.values.get(key); }
+}
+const settleNetwork = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+
+test('account and cycle totals stay consistent across partial reloads, completed reloads and play again', async () => {
+    const store = new Map();
+    const cycles = new Map();
+    const credited = new Set();
+    let nextId = 1800000100;
+    const overrides = { APP_UID: 42, URL_API: '/api/', FormData: PracticeForm,
+        axios: { async post(url, form) {
+            if (url.endsWith('iniciar_multiplicar')) {
+                let cycle = form.get('ciclo_id') ? cycles.get(Number(form.get('ciclo_id'))) :
+                    [...cycles.values()].find(c => c.key === form.get('clave'));
+                if (!cycle) {
+                    cycle = { status: 1, ciclo_id: nextId++, key: form.get('clave'),
+                        ejercicios: [{ a: 23, b: 2 }, { a: 27, b: 3 }, { a: 48, b: 3 }] };
+                    cycles.set(cycle.ciclo_id, cycle);
+                }
+                return { data: { ...cycle, puntos_actuales: 20 + credited.size * 7, puntos_actualizados: true } };
+            }
+            const id = Number(form.get('ciclo_id'));
+            assert.ok(cycles.has(id));
+            assert.equal(form.get('respuestas'), '[46,81,144]');
+            credited.add(id);
+            return { data: { status: 1, ciclo_id: id, puntos_actuales: 20 + credited.size * 7, puntos_actualizados: true,
+                recompensa: { status: 1, activo: 1, puntos_registrados: 7 } } };
+        } }
+    };
+    let app = mount(store, false, overrides);
+    assert.equal(app.accountPoints, null, 'A new page waits for its confirmed account balance');
+    await settleNetwork();
+    assert.equal(app.accountPoints, 20);
+    assert.equal(app.points, 0);
+    const firstId = app.cycleId;
+    app.answer = '6';
+    app.checkAnswer();
+    app = mount(store, false, overrides);
+    await settleNetwork();
+    assert.equal(app.cycleId, firstId);
+    assert.equal(app.currentStep.id, 'placeUnits');
+    assert.equal(app.accountPoints, 20);
+    assert.equal(app.points, 0, 'A partial multiplication awards no cycle points');
+    for (const cyclePoints of [1, 3]) {
+        solve(app);
+        assert.equal(app.points, cyclePoints);
+        assert.equal(app.accountPoints, 20, 'Partial cycle points do not enter the saved account balance');
+        app = mount(store, false, overrides);
+        await settleNetwork();
+        assert.equal(app.cycleId, firstId);
+        assert.equal(app.points, cyclePoints, 'Reloading preserves completed challenges within an ongoing cycle');
+        assert.equal(app.accountPoints, 20);
+        app.nextExercise();
+    }
+    solve(app);
+    await settleNetwork();
+    assert.equal(app.points, 7);
+    assert.equal(app.accountPoints, 27);
+    assert.equal(app.pointsSaved, true);
+    // Un saldo manipulado en almacenamiento local nunca sustituye el saldo del servidor.
+    const saved = JSON.parse(store.get(storageKey));
+    saved.accountPoints = 999;
+    store.set(storageKey, JSON.stringify(saved));
+    app = mount(store, false, overrides);
+    assert.equal(app.accountPoints, null);
+    await settleNetwork();
+    assert.notEqual(app.cycleId, firstId, 'Reloading a confirmed cycle starts a new one');
+    assert.equal(app.points, 0);
+    assert.equal(app.accountPoints, 27);
+    assert.equal(credited.size, 1, 'Reloading does not repeat a reward');
+    goToLevel(app, 3);
+    solve(app);
+    await settleNetwork();
+    assert.equal(app.accountPoints, 34);
+    assert.equal(app.points, 7);
+    app.nextExercise(); // La misma acción que el botón «Volver a jugar» del panel final.
+    await settleNetwork();
+    assert.equal(app.points, 0);
+    assert.equal(app.accountPoints, 34);
+    const replayId = app.cycleId;
+    app = mount(store, false, overrides);
+    await settleNetwork();
+    assert.notEqual(app.cycleId, replayId, 'Reloading an untouched cycle refreshes its exercises');
+    assert.equal(app.points, 0);
+    assert.equal(app.accountPoints, 34);
+    assert.equal(credited.size, 2);
+});
+
+test('authenticated completion retries a lost reply with the same cycle, then a new cycle accumulates points', async () => {
+    const store = new Map();
+    const cycles = new Map();
+    const credited = new Set();
+    const completeCalls = [];
+    let nextId = 1800000000;
+    let loseReply = true;
+    const overrides = { APP_UID: 42, URL_API: '/api/', FormData: PracticeForm,
+        axios: { async post(url, form) {
+            if (url.endsWith('iniciar_multiplicar')) {
+                let cycle = form.get('ciclo_id') ? [...cycles.values()].find(c => c.ciclo_id === Number(form.get('ciclo_id'))) : cycles.get(form.get('clave'));
+                if (!cycle) {
+                    cycle = { status: 1, ciclo_id: nextId++, ejercicios: [{ a: 23, b: 2 }, { a: 27, b: 3 }, { a: 48, b: 3 }] };
+                    cycles.set(form.get('clave'), cycle);
+                }
+                return { data: { ...cycle, puntos_actualizados: true, puntos_actuales: 20 + credited.size * 7 } };
+            }
+            const id = Number(form.get('ciclo_id'));
+            completeCalls.push({ id, answers: form.get('respuestas') });
+            assert.equal(form.get('respuestas'), '[46,81,144]');
+            const duplicate = credited.has(id);
+            credited.add(id);
+            if (loseReply) { loseReply = false; throw new Error('Lost response after commit'); }
+            return { data: { status: 1, ciclo_id: id, puntos_actuales: 20 + credited.size * 7, puntos_actualizados: true,
+                recompensa: { status: 1, activo: 1, puntos_registrados: 7, puntos_agregados: duplicate ? 0 : 7 } } };
+        } }
+    };
+    let app = mount(store, false, overrides);
+    await settleNetwork();
+    assert.equal(app.cycleReady, true);
+    assert.equal(app.accountPoints, 20, 'Account balance includes points earned before this cycle');
+    assert.equal(app.points, 0);
+    goToLevel(app, 3);
+    solve(app);
+    await settleNetwork();
+    assert.equal(app.pointsSaved, false);
+    assert.equal(app.points, 7, 'A pending save preserves the completed cycle score');
+    assert.equal(app.accountPoints, 20, 'A lost reply never adds speculative points to the account balance');
+    assert.match(app.cycleSaveError, /registrar/);
+    const id = app.cycleId;
+    assert.equal(credited.size, 1);
+    // Recargar tras perder la respuesta reanuda la recompensa pendiente, sin iniciar otro ciclo.
+    app = mount(store, false, overrides);
+    await settleNetwork();
+    assert.equal(app.cycleId, id);
+    assert.equal(app.pointsSaved, true);
+    assert.equal(app.points, 7, 'A recovered save stays on the completed cycle until play again');
+    assert.equal(app.accountPoints, 27, 'A retry replaces the confirmed balance rather than adding seven again');
+    assert.equal(credited.size, 1);
+    assert.equal(completeCalls.length, 2);
+    assert.deepEqual(completeCalls[0], completeCalls[1]);
+    app.nextExercise();
+    await settleNetwork();
+    assert.notEqual(app.cycleId, id);
+    assert.equal(app.points, 0);
+    assert.equal(app.accountPoints, 27, 'Starting a new cycle preserves the account balance');
+    goToLevel(app, 3);
+    solve(app);
+    await settleNetwork();
+    assert.equal(app.pointsSaved, true);
+    assert.equal(app.rewardData.puntos_actuales, 34);
+    assert.equal(app.accountPoints, 34);
+    app.updateAccountPoints({ puntos_actualizados: false, puntos_actuales: 999 });
+    app.updateAccountPoints({ puntos_actualizados: true, puntos_actuales: -1 });
+    assert.equal(app.accountPoints, 34, 'Unavailable or invalid totals do not overwrite the last confirmed balance');
+    assert.equal(credited.size, 2);
+});
+
+test('a lost start response retains the request key and official exercises until retry succeeds', async () => {
+    const calls = [];
+    let fail = true;
+    const app = mount(new Map(), false, { APP_UID: 42, URL_API: '/api/', FormData: PracticeForm,
+        axios: { async post(url, form) {
+            calls.push(form.get('clave'));
+            if (fail) { fail = false; throw new Error('Network'); }
+            return { data: { status: 1, ciclo_id: 1800000000,
+                ejercicios: [{ a: 24, b: 2 }, { a: 18, b: 4 }, { a: 99, b: 9 }] } };
+        } }
+    });
+    await settleNetwork();
+    assert.equal(app.cycleReady, false);
+    assert.ok(app.cycleError);
+    await app.startServerCycle(false);
+    assert.equal(app.cycleReady, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], calls[1]);
+    assert.equal(app.exercise.a, 24);
 });

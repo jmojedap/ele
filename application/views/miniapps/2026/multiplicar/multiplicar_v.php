@@ -23,7 +23,7 @@
     <nav class="level-picker" aria-label="Los tres retos del ciclo">
         <button v-for="level in levels" :key="level.id" type="button"
             class="level-button" :class="{ 'is-selected': levelId === level.id, 'is-complete': level.id <= completedCount }"
-            :disabled="level.id !== levelId && !(isExerciseComplete && level.id === levelId + 1)"
+            :disabled="(serverMode && !cycleReady) || (level.id !== levelId && !(isExerciseComplete && level.id === levelId + 1))"
             :aria-pressed="levelId === level.id" @click="selectLevel(level.id)">
             <span class="level-number">{{ level.id }}</span>
             <span class="level-copy"><strong>{{ level.title }}</strong><small>{{ level.points }} {{ level.points === 1 ? 'punto' : 'puntos' }}</small></span>
@@ -33,10 +33,18 @@
 
     <div class="round-progress">
         <strong>{{ isSessionComplete ? '¡Ciclo completo!' : 'Reto ' + (exerciseIndex + 1) + ' de ' + sessionSize }}</strong>
-        <span class="score-counter" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">★</span> {{ points }} / {{ maxPoints }} puntos</span>
+        <div class="point-summary">
+            <span v-if="serverMode" class="score-counter account-score" role="status" aria-live="polite" aria-atomic="true"><span aria-hidden="true">★</span> Total: {{ accountPoints === null ? '…' : accountPoints }} puntos</span>
+            <span class="score-counter cycle-score" role="status" aria-live="polite" aria-atomic="true">Ciclo: {{ points }} / {{ maxPoints }} puntos</span>
+        </div>
     </div>
 
-    <div class="multiply-workspace">
+    <section v-if="serverMode && !cycleReady" class="cycle-loading" role="status" aria-live="polite">
+        <p>{{ initializing ? 'Preparando tus tres retos…' : cycleError }}</p>
+        <button v-if="!initializing" type="button" class="primary-button" @click="startServerCycle(cycleStartResume)">Reintentar</button>
+        <button v-if="!initializing && cycleStartResume" type="button" class="hint-toggle" @click="restartUnavailableCycle">Empezar otra partida</button>
+    </section>
+    <div v-if="!serverMode || cycleReady" class="multiply-workspace">
         <section class="operation-card" aria-labelledby="operation-title">
             <div class="card-heading">
                 <h2 id="operation-title">Tu multiplicación</h2>
@@ -191,8 +199,8 @@
                 <p>Multiplicaste paso a paso y llegaste al resultado.</p>
                 <div class="completed-equation">{{ exercise.a }} × {{ exercise.b }} = <strong>{{ exercise.a * exercise.b }}</strong></div>
                 <p class="earned-points">+{{ currentLevel.points }} {{ currentLevel.points === 1 ? 'punto' : 'puntos' }}</p>
-                <p class="completion-note">{{ isSessionComplete ? '¡Ganaste ' + points + ' puntos en total!' : 'Ahora sigue: ' + levels[exerciseIndex + 1].title.toLowerCase() + '.' }}</p>
-                <button type="button" class="primary-button" @click="nextExercise" ref="nextButton">{{ isSessionComplete ? 'Volver a jugar' : 'Siguiente reto' }} <span aria-hidden="true">→</span></button>
+                <p class="completion-note">{{ isSessionComplete ? (serverMode ? (savingPoints ? 'Guardando tus puntos…' : pointsSaved ? 'Registro de puntos confirmado.' : cycleSaveError) : '¡Ganaste ' + points + ' puntos en total!') : 'Ahora sigue: ' + levels[exerciseIndex + 1].title.toLowerCase() + '.' }}</p>
+                <button type="button" class="primary-button" :disabled="savingPoints" @click="nextExercise" ref="nextButton">{{ savingPoints ? 'Guardando…' : isSessionComplete ? (serverMode && !pointsSaved ? 'Reintentar puntos' : 'Volver a jugar') : 'Siguiente reto' }} <span aria-hidden="true">→</span></button>
             </div>
         </section>
     </div>

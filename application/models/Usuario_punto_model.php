@@ -3,6 +3,64 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Usuario_punto_model extends CI_Model
 {
+    /** Reserva reutilizable; el tipo y el máximo proceden del flujo validado en servidor. */
+    public function reservar_partida_miniapp($usuario_id, $tipo, $maximo = NULL)
+    {
+        $this->validar_partida_miniapp($usuario_id, $tipo, 1, 0, $maximo);
+        $id = time();
+        for ($intento = 0; $intento < 120 && $id <= 4294967295; $intento++, $id++) {
+            $ok = $this->db->query('INSERT INTO usuario_punto
+                (usuario_id, tipo_recurso, recurso_id, puntos, puntos_posibles, intentos, activo)
+                VALUES (?, ?, ?, 0, ?, 0, 1) ON DUPLICATE KEY UPDATE id = id',
+                array($usuario_id, $tipo, $id, $maximo));
+            if (!$ok) throw new RuntimeException('No fue posible iniciar la partida.');
+            if ($this->db->affected_rows() == 1) return $id;
+        }
+        throw new RuntimeException('Espera un momento antes de iniciar otra partida.');
+    }
+
+    /** Actualiza una reserva una sola vez. Un reintento confirma el mismo importe, sin reactivar filas. */
+    public function completar_partida_miniapp($usuario_id, $tipo, $id, $puntos, $maximo = NULL)
+    {
+        $this->validar_partida_miniapp($usuario_id, $tipo, $id, $puntos, $maximo);
+        $ok = $this->db->query('UPDATE usuario_punto SET puntos = ?, intentos = 1
+            WHERE usuario_id = ? AND tipo_recurso = ? AND recurso_id = ?
+            AND puntos = 0 AND puntos_posibles <=> ? AND intentos = 0',
+            array($puntos, $usuario_id, $tipo, $id, $maximo));
+        if (!$ok) throw new RuntimeException('No fue posible registrar los puntos.');
+        $nuevo = $this->db->affected_rows() == 1;
+        $row = $this->registro_recurso($usuario_id, $tipo, $id);
+        if (!$row || (int)$row->intentos !== 1 || (int)$row->puntos !== (int)$puntos
+            || ($row->puntos_posibles === NULL ? $maximo !== NULL : $maximo === NULL || (int)$row->puntos_posibles !== (int)$maximo)) {
+            throw new RuntimeException('No se pudo confirmar el puntaje de la partida.');
+        }
+        return array('status' => 1, 'created' => $nuevo, 'saved_id' => (int)$row->id,
+            'activo' => (int)$row->activo, 'puntos_registrados' => (int)$row->puntos,
+            'puntos_posibles' => $maximo, 'intentos' => (int)$row->intentos,
+            'puntos_agregados' => $nuevo && (int)$row->activo === 1 ? (int)$row->puntos : 0);
+    }
+
+    private function validar_partida_miniapp($usuario, $tipo, $id, $puntos, $maximo)
+    {
+        if (!$this->entero_valido($usuario, 1) || !$this->entero_valido($id, 1)
+            || !$this->entero_valido($puntos, 0) || !is_string($tipo)
+            || !preg_match('/^miniapp_[a-z0-9_]{1,22}$/D', $tipo)
+            || ($maximo !== NULL && (!$this->entero_valido($maximo, 0) || (int)$puntos > (int)$maximo))) {
+            throw new InvalidArgumentException('Datos de partida no válidos.');
+        }
+    }
+
+    // Compatibilidad con los consumidores anteriores de Multiplicar.
+    public function reservar_ciclo_multiplicar($usuario_id)
+    {
+        return $this->reservar_partida_miniapp($usuario_id, 'miniapp_multiplicar', 7);
+    }
+
+    public function completar_ciclo_multiplicar($usuario_id, $ciclo_id)
+    {
+        return $this->completar_partida_miniapp($usuario_id, 'miniapp_multiplicar', $ciclo_id, 7, 7);
+    }
+
     /**
      * Registra una recompensa ya validada por el flujo de la actividad.
      * Por defecto un duplicado conserva el registro original.

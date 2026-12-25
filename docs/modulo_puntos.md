@@ -277,6 +277,33 @@ Las comprobaciones ejecutadas cubren registro inicial, duplicados sin cambios, c
 
 ## Continuación del trabajo
 
+### Miniapp Multiplicar: ciclos acumulables
+
+`api/Miniapps` y `Miniapp_model` incorporan ciclos oficiales en sesión para usuarios autenticados.
+Se utiliza exclusivamente la tabla `usuario_punto`, sin migración: tipo `miniapp_multiplicar` y recurso
+identificado por una marca Unix de servidor. `reservar_ciclo_multiplicar()` inserta una reserva de 0 puntos,
+7 posibles e intentos 0, resolviendo colisiones mediante el índice único y el segundo siguiente disponible.
+Cada ciclo tiene una reserva distinta, incluso entre sesiones del mismo usuario.
+
+Después de validar los tres resultados, `completar_ciclo_multiplicar()` cambia una reserva pendiente a
+7 puntos e intentos 1 mediante un UPDATE condicional atómico. Los reenvíos conservan monto e intentos;
+no reactivan inactivos. La regla de reemplazo de quices permanece independiente. Los listados pueden
+contener reservas abandonadas con saldo cero. El servidor conserva las partidas pendientes y las últimas 30 confirmadas en cada sesión;
+sin esa sesión no se permite canjear un ID. El total de cuenta se refresca mediante `actualizar_puntos_sesion()`.
+
+La API refresca y devuelve el saldo de cuenta tanto al iniciar/reanudar como al completar un ciclo.
+La cabecera distingue «Total» (todos los puntos activos del usuario) y «Ciclo» (0 → 1 → 3 → 7).
+Volver a jugar reinicia solo el ciclo; una recarga a medias conserva el avance y consulta el saldo
+actual de la cuenta. Una recarga tras guardar inicia otra partida con el saldo acumulado intacto.
+Si el guardado sigue pendiente, conserva el ID y reintenta antes de permitir otro ciclo. Una respuesta
+perdida después de acreditar los puntos no vuelve a sumarlos. El navegador muestra únicamente saldos
+confirmados mediante `puntos_actualizados`, sin sumar puntajes parciales ni confiar en saldos locales.
+
+Pruebas: `tests/miniapps/multiplicar-points.test.php --memory` comprueba contratos API y modelos con
+almacenamiento simulado; sin `--memory` prueba SQL real sobre una tabla temporal aislada.
+
+### Pendientes generales
+
 1. Extender la validación en servidor y la configuración de puntos a los siguientes tipos de quiz.
 2. Mantener las verificaciones: aciertos finales determinan el monto; repetir reemplaza incluso por cero; no duplica filas ni reactiva inactivos.
 3. Incorporar el contador del total acumulado en la interfaz acordada.
@@ -284,3 +311,20 @@ Las comprobaciones ejecutadas cubren registro inicial, duplicados sin cambios, c
 5. Aplicar y verificar el esquema en el entorno de destino cuando se autorice su despliegue.
 
 Mantener una fila por usuario y recurso al extender el módulo. La actualización al último resultado está activada para quices; otros recursos conservan el comportamiento predeterminado de no reemplazo.
+
+
+### Infraestructura compartida de miniapps
+
+`Miniapp_model` coordina las partidas de Multiplicar y Tablas de multiplicar mediante un registro
+cerrado por actividad. Comparte recuperación por clave, validación de propietario/reserva y
+persistencia de sesión; conserva las claves y formatos anteriores sin migración.
+`Usuario_punto_model::reservar_partida_miniapp()` y `completar_partida_miniapp()` concentran el SQL.
+El cierre es condicional y comprueba también el máximo de la reserva (7 en Multiplicar, NULL en
+Tablas); una confirmación perdida se reintenta con el mismo ID sin volver a conceder puntos.
+Los métodos anteriores de puntos de Multiplicar conservan compatibilidad; Tablas usa directamente
+`Miniapp_model::procesar_tablas()` y no requiere un modelo propio.
+Las rutas API no cambian, no se alteran tablas y se preservan las partidas pendientes.
+
+Validación de la refactorización: 37 pruebas Node, 78 comprobaciones API en memoria, suite PHP de
+Tablas con fallos simulados antes/después de escribir y conservación de pendientes, y 49
+comprobaciones de API/SQL real sobre una tabla temporal local sin modificar puntos permanentes.

@@ -22,14 +22,16 @@
         return levelId === 3 && result >= 100;
     }
 
-    /** Genera un ejercicio aleatorio de cada tipo, en el orden del ciclo (1, 2 y 4 puntos). */
-    function createExercises() {
-        return LEVELS.map(level => {
+    /** Sortea cada tipo y excluye su ejercicio del ciclo anterior para evitar repeticiones consecutivas. */
+    function createExercises(previousExercises = []) {
+        return LEVELS.map((level, index) => {
             const pool = [];
+            const previous = previousExercises[index];
             for (let a = 10; a <= 99; a++) {
                 for (let b = 2; b <= 9; b++) {
                     const exercise = { a: a, b: b };
-                    if (belongsToLevel(exercise, level.id)) pool.push(exercise);
+                    if (belongsToLevel(exercise, level.id) &&
+                        !(previous && previous.a === a && previous.b === b)) pool.push(exercise);
                 }
             }
             return pool[Math.floor(Math.random() * pool.length)];
@@ -113,7 +115,12 @@
                 // stepSolved se conserva para interpretar guardados que esperaban «Continuar».
                 answer: '', stepSolved: false, feedbackMessage: '', feedbackTone: '',
                 hintOpen: false, helpOpen: false, storageAvailable: true, drag: null,
-                groupsOpen: false, successNotice: '', retryNotice: '', resultOpen: false
+                groupsOpen: false, successNotice: '', retryNotice: '', resultOpen: false,
+                serverMode: typeof APP_UID !== 'undefined' && Number(APP_UID) > 0,
+                serverUserId: typeof APP_UID !== 'undefined' ? Number(APP_UID) : null,
+                cycleReady: false, initializing: false, cycleError: '', cycleStartResume: false,
+                cycleId: null, cycleRequestKey: null, cycleAnswers: [], pointsSaved: false,
+                savingPoints: false, cycleSaveError: '', rewardData: null, accountPoints: null
             };
         },
         computed: {
@@ -150,7 +157,7 @@
             isExerciseComplete() { return this.stepIndex >= this.steps.length; },
             isSessionComplete() { return this.isExerciseComplete && this.exerciseIndex === SESSION_SIZE - 1; },
             completedCount() { return this.exerciseIndex + (this.isExerciseComplete ? 1 : 0); },
-            // Se deriva del avance: no hay incrementos repetibles ni registro en base de datos.
+            // Puntaje visual derivado del avance; el saldo de cuenta solo lo confirma el servidor.
             points() { return LEVELS.slice(0, this.completedCount).reduce((total, level) => total + level.points, 0); },
             maxPoints() { return LEVELS.reduce((total, level) => total + level.points, 0); },
             currentLevel() { return LEVELS[this.exerciseIndex]; },
@@ -164,6 +171,76 @@
             }
         },
         methods: {
+            /** El total de cuenta procede del servidor; no suma puntos parciales ni valores locales. */
+            updateAccountPoints(data) {
+                if (data.puntos_actualizados === true && Number.isSafeInteger(data.puntos_actuales) && data.puntos_actuales >= 0) {
+                    this.accountPoints = data.puntos_actuales;
+                }
+            },
+            /** Recuperación explícita cuando una sesión ya no conserva la partida anterior. */
+            restartUnavailableCycle() {
+                this.stepIndex = 0;
+                this.exerciseIndex = 0;
+                this.levelId = 1;
+                this.startRound();
+            },
+            /** Solicita los ejercicios oficiales; reintenta el inicio con la misma clave o ID. */
+            async startServerCycle(resume = false) {
+                if (this.initializing) return;
+                this.initializing = true;
+                this.cycleReady = false;
+                this.cycleError = '';
+                this.cycleStartResume = resume;
+                if (!resume && !this.cycleRequestKey) {
+                    this.cycleRequestKey = Date.now() + '_' + Math.random().toString(36).slice(2);
+                }
+                this.saveProgress();
+                try {
+                    const form = new FormData();
+                    if (resume) form.append('ciclo_id', this.cycleId);
+                    else form.append('clave', this.cycleRequestKey);
+                    const { data } = await axios.post(URL_API + 'miniapps/iniciar_multiplicar', form, { timeout: 15000 });
+                    if (!data || data.status !== 1 || !Number.isInteger(data.ciclo_id) || data.ciclo_id <= 0 ||
+                        !Array.isArray(data.ejercicios) || data.ejercicios.length !== SESSION_SIZE ||
+                        !data.ejercicios.every((exercise, index) => belongsToLevel(exercise, LEVELS[index].id)) ||
+                        (resume && (data.ciclo_id !== this.cycleId || JSON.stringify(data.ejercicios) !== JSON.stringify(this.exercises)))) {
+                        throw new Error('Respuesta de partida no válida.');
+                    }
+                    this.cycleId = data.ciclo_id;
+                    this.exercises = data.ejercicios;
+                    this.updateAccountPoints(data);
+                    this.cycleReady = true;
+                    this.saveProgress();
+                    if (this.isSessionComplete && !this.pointsSaved) this.registerCyclePoints();
+                    else this.focusCurrentStep();
+                } catch (error) {
+                    this.cycleError = error.response?.data?.message || 'No pudimos abrir la partida. Vuelve a intentarlo.';
+                } finally { this.initializing = false; }
+            },
+            /** Envía siempre el mismo ciclo y resultados, incluso si se perdió la respuesta anterior. */
+            async registerCyclePoints() {
+                if (!this.serverMode || !this.cycleReady || !this.isSessionComplete || this.savingPoints || this.pointsSaved) return;
+                this.savingPoints = true;
+                this.cycleSaveError = '';
+                this.saveProgress();
+                try {
+                    const form = new FormData();
+                    form.append('ciclo_id', this.cycleId);
+                    form.append('respuestas', JSON.stringify(this.cycleAnswers));
+                    const { data } = await axios.post(URL_API + 'miniapps/completar_multiplicar', form, { timeout: 15000 });
+                    if (!data || data.status !== 1 || data.ciclo_id !== this.cycleId || data.recompensa?.status !== 1 ||
+                        !Number.isInteger(data.recompensa.puntos_registrados) || ![0, 1].includes(data.recompensa.activo)) {
+                        throw new Error('Respuesta de puntos no válida.');
+                    }
+                    this.rewardData = data;
+                    this.updateAccountPoints(data);
+                    this.pointsSaved = true;
+                    this.saveProgress();
+                } catch (error) {
+                    this.cycleSaveError = error.response?.data?.message || 'No pudimos registrar tus puntos. Puedes reintentarlo.';
+                } finally { this.savingPoints = false; }
+                this.showCycleResult();
+            },
             /** Comunica eventos al componente compartido; un fallo de audio no frena el juego. */
             audio(accion, evento) {
                 const componente = this.$refs.audioMiniapp;
@@ -189,13 +266,21 @@
             /** Reinicia el ciclo completo con tres ejercicios nuevos y cero puntos. */
             startRound() {
                 this.audio('detener');
-                this.exercises = createExercises();
+                if (this.serverMode && this.isSessionComplete && !this.pointsSaved) return this.registerCyclePoints();
+                this.cycleId = null;
+                this.cycleRequestKey = null;
+                this.cycleAnswers = [];
+                this.pointsSaved = false;
+                this.rewardData = null;
+                this.cycleSaveError = '';
+                this.exercises = createExercises(this.exercises);
                 this.exerciseIndex = 0;
                 this.levelId = LEVELS[0].id;
                 this.stepIndex = 0;
                 this.resetStep();
                 this.clearNotices();
                 this.saveProgress();
+                if (this.serverMode) return this.startServerCycle(false);
                 this.focusCurrentStep();
             },
             /** SweetAlert2 8 comparte el estilo de quices; la confirmación reinicia el juego. */
@@ -203,11 +288,22 @@
                 if (!this.isSessionComplete || this.resultOpen || typeof Swal === 'undefined') return;
                 this.clearNotices();
                 this.resultOpen = true;
+                const pending = this.serverMode && !this.pointsSaved;
+                const activeReward = this.rewardData?.recompensa?.activo === 1;
+                let title = '¡Ganaste ' + this.points + ' puntos!';
+                let text = 'Completaste las 3 multiplicaciones. ¡Muy bien!';
+                if (this.serverMode) {
+                    title = pending || !activeReward ? '¡Completaste el ciclo!' : '¡Ganaste ' + this.rewardData.recompensa.puntos_registrados + ' puntos!';
+                    text = pending ? this.cycleSaveError : activeReward ? 'Tus puntos están guardados.' : 'La recompensa de esta partida está desactivada.';
+                    if (!pending && this.rewardData.puntos_actualizados) text += ' Ahora tienes ' + this.rewardData.puntos_actuales + ' puntos.';
+                } else if (typeof APP_UID === 'undefined') {
+                    text += ' Inicia sesión para guardar puntos en tu cuenta.';
+                }
                 Swal.fire({
-                    type: 'success',
-                    title: '¡Ganaste ' + this.points + ' puntos!',
-                    text: 'Completaste las 3 multiplicaciones. ¡Muy bien!',
-                    confirmButtonText: 'Volver a jugar',
+                    type: pending ? 'info' : 'success',
+                    title: title,
+                    text: text,
+                    confirmButtonText: pending ? 'Reintentar puntos' : 'Volver a jugar',
                     confirmButtonColor: '#7154cf',
                     customClass: { popup: 'quiz-result-modal multiply-result-modal' },
                     heightAuto: false,
@@ -215,7 +311,10 @@
                     allowEscapeKey: false
                 }).then(result => {
                     this.resultOpen = false;
-                    if (result.value) this.startRound();
+                    if (result.value) {
+                        if (pending) this.registerCyclePoints();
+                        else this.startRound();
+                    }
                 });
             },
             appendDigit(digit) {
@@ -296,6 +395,7 @@
                 if (this.isExerciseComplete) return;
                 this.stepIndex++;
                 this.resetStep();
+                if (this.isExerciseComplete) this.cycleAnswers[this.exerciseIndex] = this.exercise.a * this.exercise.b;
                 this.saveProgress();
                 this.focusCurrentStep();
             },
@@ -305,7 +405,10 @@
                 this.audio('preparar');
                 this.advanceStep();
                 this.audio('reproducir', this.isExerciseComplete ? 'finalCorrecto' : 'respuestaCorrecta');
-                if (this.isSessionComplete) this.showCycleResult();
+                if (this.isSessionComplete) {
+                    if (this.serverMode) this.registerCyclePoints();
+                    else this.showCycleResult();
+                }
             },
             /** Captura un único puntero para compartir el arrastre entre ratón y pantalla táctil. */
             startTokenDrag(event) {
@@ -385,7 +488,11 @@
                 if (!this.isExerciseComplete) return;
                 this.audio('detener');
                 this.clearNotices();
-                if (this.isSessionComplete) { this.startRound(); return; }
+                if (this.isSessionComplete) {
+                    if (this.serverMode && !this.pointsSaved) this.registerCyclePoints();
+                    else this.startRound();
+                    return;
+                }
                 this.exerciseIndex++;
                 this.levelId = LEVELS[this.exerciseIndex].id;
                 this.stepIndex = 0;
@@ -396,7 +503,7 @@
             /** El teclado físico complementa al teclado numérico y respeta las ventanas abiertas. */
             handleKeydown(event) {
                 if (event.key === 'Escape' && this.drag) { this.cancelTokenDrag(); return; }
-                if (this.helpOpen || this.groupsOpen || this.hintOpen || event.ctrlKey || event.metaKey || event.altKey || this.currentStep.type !== 'answer' || this.stepSolved) return;
+                if ((this.serverMode && !this.cycleReady) || this.helpOpen || this.groupsOpen || this.hintOpen || event.ctrlKey || event.metaKey || event.altKey || this.currentStep.type !== 'answer' || this.stepSolved) return;
                 if (event.target && event.target.tagName === 'INPUT') return;
                 if (/^[0-9]$/.test(event.key)) { event.preventDefault(); this.appendDigit(Number(event.key)); }
                 if (event.key === 'Backspace') { event.preventDefault(); this.eraseDigit(); }
@@ -422,12 +529,14 @@
                     }
                 });
             },
-            /** Guarda solo el avance local; los puntos se recalculan y aún no se envían al servidor. */
+            /** Guarda avance y datos del reintento antes de cualquier petición de recompensa. */
             saveProgress() {
                 try {
                     localStorage.setItem(STORAGE_KEY, JSON.stringify({
                         version: 2, levelId: this.levelId, exercises: this.exercises,
-                        exerciseIndex: this.exerciseIndex, stepIndex: this.stepIndex, stepSolved: this.stepSolved
+                        exerciseIndex: this.exerciseIndex, stepIndex: this.stepIndex, stepSolved: this.stepSolved,
+                        ownerId: this.serverUserId, cycleId: this.cycleId, cycleRequestKey: this.cycleRequestKey,
+                        cycleAnswers: this.cycleAnswers, pointsSaved: this.pointsSaved
                     }));
                     this.storageAvailable = true;
                 } catch (error) { this.storageAvailable = false; }
@@ -439,6 +548,7 @@
             restoreProgress() {
                 try {
                     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                    if (this.serverMode && (!saved || saved.ownerId !== this.serverUserId)) return;
                     if (!saved || saved.version !== 2 || !LEVELS.some(level => level.id === saved.levelId) ||
                         !Array.isArray(saved.exercises) || saved.exercises.length !== SESSION_SIZE ||
                         !saved.exercises.every((exercise, index) => belongsToLevel(exercise, LEVELS[index].id)) ||
@@ -453,6 +563,11 @@
                     // Una respuesta ya comprobada se reanuda en el paso siguiente.
                     this.stepIndex = saved.stepIndex + (saved.stepSolved ? 1 : 0);
                     this.stepSolved = false;
+                    this.cycleId = Number.isInteger(saved.cycleId) && saved.cycleId > 0 ? saved.cycleId : null;
+                    this.cycleRequestKey = typeof saved.cycleRequestKey === 'string' ? saved.cycleRequestKey : null;
+                    this.cycleAnswers = Array.isArray(saved.cycleAnswers) ? saved.cycleAnswers : [];
+                    this.pointsSaved = saved.pointsSaved === true;
+                    return true;
                 } catch (error) {
                     // Un guardado dañado o un navegador sin almacenamiento permite seguir jugando.
                     this.storageAvailable = false;
@@ -518,9 +633,30 @@
         },
         mounted() {
             document.title = 'Multiplica paso a paso | En Línea Editores';
-            this.restoreProgress();
-            this.saveProgress();
-            this.$nextTick(() => { if (this.isSessionComplete) this.showCycleResult(); });
+            const restored = this.restoreProgress();
+            if (this.serverMode) {
+                if (restored && this.cycleId && ((this.isSessionComplete && !this.pointsSaved) ||
+                    (!this.isSessionComplete && (this.exerciseIndex > 0 || this.stepIndex > 0)))) {
+                    this.startServerCycle(true);
+                } else {
+                    // Conserva la clave si el primer inicio perdió su respuesta, pero no un ciclo ya emitido.
+                    if (this.cycleId) this.cycleRequestKey = null;
+                    this.cycleId = null;
+                    this.exerciseIndex = 0;
+                    this.levelId = 1;
+                    this.stepIndex = 0;
+                    this.cycleAnswers = [];
+                    this.pointsSaved = false;
+                    this.startServerCycle(false);
+                }
+                return;
+            }
+            // Solo reanuda partidas a medias. Un ciclo sin empezar o terminado se sortea de nuevo.
+            if (restored && (this.isSessionComplete || (this.exerciseIndex === 0 && this.stepIndex === 0))) {
+                this.startRound();
+            } else {
+                this.saveProgress();
+            }
         }
     }).mount('#multiplicarApp');
 })();
